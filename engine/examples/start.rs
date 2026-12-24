@@ -132,7 +132,8 @@ fn main() {
         },
         || {
             let mut s = Sound::new(END);
-            s.band(Feel::Stroll, 0.0, TEMPO, "F+G C", 0.9);
+            // chosen for this bird, not for your film: `references/sound.md` has eleven kinds and says how to choose
+            s.band(Feel::Dream, 0.0, TEMPO, "F+G C", 0.9);
             s.tune(Voice::Clarinet, 0.0, TEMPO, "A4:.5 C5:.5 F5:.75 E5:.25 D5:1.5 -:.5 | C5:.25 E5:.25 G5:.25 B5:.25 C6:1.5 G5:.5 C6:1", 0.8);
             for (from, to, high) in HOPS {
                 s.drop(from, 300.0, 420.0 + 1000.0 * high, 0.22, 0.12 + 0.5 * high);

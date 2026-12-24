@@ -1,12 +1,12 @@
 # Sound
 
-Everything is played by the engine: plucked strings, felt piano, bowed strings, wood, brushes, a room around them. Nothing is a sample, so nothing needs a licence. You cannot hear it. Keep it simple, take it from the picture, and tell the user that you measured the sound but did not listen.
+Everything is played by the engine: strings, piano, wood, brass, a choir, synthesizers, an old game console, drums, a room around them. Nothing is a sample, so nothing needs a licence. You cannot hear it. Keep it simple, take it from the picture, and tell the user that you measured the sound but did not listen.
 
 ```rust
 || {
     let mut s = Sound::new(END);
-    s.band(Feel::Stroll, 0.0, 100.0, "G D/F# Em7 Cmaj7 | Am7+D7 G", 0.9);
-    s.tune(Voice::Clarinet, 0.0, 100.0, "D5:.5 G5:.5 B5:1 A5:.5 G5:.5 E5:1 | -:1 D5:1 G5:2", 0.8);
+    s.band(Feel::Synth, 0.0, 104.0, "F#m D A E | Bm+E F#m", 0.9);
+    s.tune(Voice::Flute, 0.0, 104.0, "C#5:1.5 F#5:.5 A5:2 | -:1 G#5:.5 F#5:.5 E5:2", 0.8);
     s.foot(LAND, 0.6, 0.9, 0.2);
     Some(s)
 }
@@ -26,17 +26,40 @@ Everything is played by the engine: plucked strings, felt piano, bowed strings, 
 
 | `Feel` | What plays | Good for | Tempo |
 |---|---|---|---|
-| `Stroll` | picked guitar, double bass, brushes | a walk, a good day | 90-115 |
-| `Chase` | plucked strings, running bass, drums | running, sneaking, jokes | 130-160 |
+| `Chip` | an old game console: beeps, a stepping bass, noise for drums | games, pixels, a computer at work | 130-170 |
+| `Synth` | analog bass, wide chords, the big snare of the eighties | neon, a city at night, robots, cars | 90-115 |
+| `Beat` | a deep bass that is a drum, claps, stumbling hats, few keys | a cool hero, memes, showing off | 75-95 |
+| `Saloon` | a piano out of tune, brushes | silent film, slapstick, a silly chase, the west | 150-190 |
+| `Tension` | a low drone, a clock, a heart, one wrong note | horror, a secret, waiting | 60-85 |
+| `Epic` | brass, choir, kettledrums, galloping bows | battle, a huge entrance | 110-140 |
 | `Lofi` | electric piano, lazy drums | rain, night, work | 70-85 |
 | `Calm` | slow piano, bowed strings | tenderness, memory | 60-80 |
 | `Dream` | music box over strings | dreams, small things | 70-95 |
+| `Stroll` | picked guitar, double bass, brushes | a walk, a good day | 90-115 |
+| `Chase` | plucked strings, running bass, drums | sneaking, a race | 130-160 |
 
-Chords: `G`, `Em7`, `Cmaj7`, `D/F#`, `Bb`, `Fadd9`, `Bdim`. Two in one bar: `Am7+D7`. Safe rows: `G D/F# Em7 Cmaj7` (warm), `Am9 Fmaj7 C G` (evening), `Dm Bb F C` (serious), `C Am F G` (simple).
+`cargo run --release --manifest-path SKILL/engine/Cargo.toml --example bands -- sound bands.wav` writes all of them into one file in a few seconds, for a user who wants to choose by ear; `--example voices` does the same for the voices. In your own film `cargo run --release -- sound out/sound.wav` gives only the sound.
+
+### Which one
+
+Films by different people must not all sound alike, and your first idea is everybody's first idea. So it comes from dice:
+
+```bash
+cargo run --release --manifest-path SKILL/engine/Cargo.toml -- music
+```
+
+It prints three proposals: a feel, a tempo, a row of chords in some key, an instrument for the tune. Every call gives others.
+
+1. **Take the one of the three that can be made to fit the scene and the style**, not the one that is nearest to what you had in mind. Nearly everything fits a joke: a duck in a bank with `Synth`, with `Saloon`, with `Calm` are three different good films. Roll again only if all three work against the story, a `Chase` under a funeral.
+2. Change tempo and chords as the picture needs, stay near them. The first six of the table are each played in three ways, and the way comes from the chords and the tempo.
+3. The user's wish goes before the dice: "sad piano" is `Calm`, "like an old game" is `Chip`.
+4. A film may change its feel once, where the story turns. Usually it does not need to. It may also do without music: a small scene on its noises alone, with a wind or a room under them.
+
+Chords: `G`, `Em7`, `Cmaj7`, `D/F#`, `Bb`, `Fadd9`, `Bdim`. Two in one bar: `Am7+D7`. Safe rows: `G D/F# Em7 Cmaj7` (warm), `Am9 Fmaj7 C G` (evening), `Dm Bb F C` (serious), `C Am F G` (simple), `F#m D A E` (neon), `Em7 Am7 B7` (cool), `Dm Dm Bb A7` (danger), `C C7 F G7` (silent film). They are roads, not melodies: put them into another key.
 
 ## Tune
 
-`s.tune(voice, start, bpm, notes, how loud)`: note, colon, length in beats; `-` is a rest; `|` is only for your eyes. Voices: `Guitar`, `Pizz`, `Bass`, `Piano`, `Rhodes`, `Strings`, `Flute`, `Clarinet`, `MusicBox`.
+`s.tune(voice, start, bpm, notes, how loud)`: note, colon, length in beats; `-` is a rest; `|` is only for your eyes. Voices: `Guitar`, `Pizz`, `Bass`, `Piano`, `Rhodes`, `Strings`, `Flute`, `Clarinet`, `MusicBox`, `Honky` (the saloon piano), `Brass`, `Choir`, `Synth`, `Chip`, and for the bottom `Sub` and `ChipBass`.
 
 - Five to nine notes that one can hum, then the same again with another end. Long notes are notes of the chord.
 - Leave air: a melody that never rests is noise. When somebody acts, the melody waits.
@@ -47,7 +70,7 @@ Single notes: `s.play(Voice::Rhodes, at, "A4", seconds, how loud, side)`. Held s
 
 ## Noises
 
-Times and loudness first, `side` runs from -1 (left) to 1.
+The time always comes first, `gain` is the loudness, `side` runs from -1 (left) to 1.
 
 | | |
 |---|---|
@@ -61,7 +84,8 @@ Times and loudness first, `side` runs from -1 (left) to 1.
 | `keys(at, long, quick, gain, side)`, `crackle(at, long, gain, side)` | somebody types, `quick` strokes a second; a fire |
 | `whoosh(at, long, from_hz, to_hz, gain, [side, side])` | something flies past |
 | `wind(at, long, gain)`, `rain(at, long, gain)`, `hiss(at, long, bright, gain, seed)` | for a whole scene; steam, frying |
-| `kick`, `snare`, `brush_drum`, `shaker`, `hat` `(at, how loud)` | single drums |
+| `kick`, `snare`, `brush_drum`, `shaker`, `hat`, `clap`, `gated`, `boom`, `cymbal` `(at, how loud)` | single drums. `gated` is the snare of the eighties, `boom` a deep one, `cymbal` a crash that rings |
+| `timpani(at, "D2", how loud)`, `chip_drum(at, kind, how loud)` | a kettledrum on a note; the drums of a console: 0 low, 1 snare, 2 hat |
 | `make(at, long, side, room, \|t, i\| ...)` | your own wave |
 
 Numbers from the films in `engine/examples`:
@@ -87,7 +111,7 @@ Only what one sees may be heard, and not all of it: three noises that matter are
 
 ## A voice
 
-`s.voice(&talk, at)` puts in what somebody has recorded, or a murmur for a text without a recording (`speech.md`). Call it after the music and before the noises: it brings the voice to the front and takes the music down while somebody speaks. Under a voice a band without a tune is enough.
+`s.voice(&talk, at)` puts in what somebody has recorded, or a murmur if the talk was given one: `Talk::words("Hello!", 0.0).murmur(&who.throat())`. Without `.murmur` a text is silent (`speech.md`). Call it after the music and before the noises: it brings the voice to the front and takes the music down while somebody speaks. Under a voice a band without a tune is enough.
 
 ## Loudness
 

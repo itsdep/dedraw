@@ -78,7 +78,8 @@ A tap on a picture opens the moving one.
 - **Any hero.** People, animals upright or on four legs, robots, things with a face: a cup, a pencil, your product. All of them walk, wave, wear clothes and speak. Every film gets its own.
 - **They speak with your voice.** Give a recording and its text: lips, gestures and captions find every word, on your computer.
 - **Over your own footage.** Characters without a background as `.mov` or `.webm`, or laid straight onto your video.
-- **Music included.** Melodies, rain, steps and knocks are made in code. No samples, no licences. Or bring your own track.
+- **Music included.** Eleven kinds, from a saloon piano to an 8-bit console, from lo-fi for a rainy night to brass with a choir. Rain, steps and knocks as well, all made in code: no samples, no licences. Or bring your own track.
+- **Everybody has a voice.** A robot rings, a bear growls, a granny trembles: fourteen ways to murmur a text when nobody has recorded it, with the lips in time.
 - **It checks itself.** It goes through every frame for jerks and faults, and can ask a second Claude for criticism before you see anything.
 - **It stays yours.** A film is code: say "make the cat ginger", and the cat turns ginger and nothing else moves. No API keys, no video model, no cloud.
 

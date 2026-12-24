@@ -3,7 +3,7 @@ use crate::{film::stop, geom::*, person::*, sound::*};
 use std::{f32::consts::PI, process::Command};
 
 /// How often the voice is looked at, in seconds.
-const STEP: f32 = 0.01;
+pub(crate) const STEP: f32 = 0.01;
 /// The mouth is ahead of the sound, as with everybody who speaks.
 const AHEAD: f32 = 0.045;
 /// So many steps are kept before the first sound and after the last one: the mouth comes to the first word and leaves the last one softly.
@@ -34,7 +34,7 @@ pub struct Talk {
     pub(crate) wave: Vec<f32>,
     said: Vec<Said>,
     /// for a text: how loud every moment of it is and how much of it hisses
-    air: Vec<[f32; 2]>,
+    pub(crate) air: Vec<[f32; 2]>,
     /// from when to when every phrase goes
     pub phrases: Vec<(f32, f32)>,
     /// every word of the text and from when to when it is spoken; empty if only a recording is there
@@ -258,67 +258,6 @@ impl Talk {
         }
         let text = told(&row, &place, names);
         Talk { air, ..Talk::of(vec![], raw, &speaks, &mass, text) }
-    }
-
-    /// Gives a text a voice while nobody has recorded one: it murmurs, no words, but every syllable where the lips are, as people in games do.
-    /// `pitch` in Hz: 125 a man, 210 a woman, 290 a child. A recording stays as it is.
-    pub fn mumble(mut self, pitch: f32) -> Talk {
-        if !self.wave.is_empty() || self.air.is_empty() {
-            return self;
-        }
-        // every word has its note, as in a tune; a sentence comes down at its end, a question goes up
-        let mut notes = vec![0.0; self.air.len()];
-        let mut place = 0;
-        for (i, (from, to, word)) in self.text.iter().enumerate() {
-            let last = word.ends_with(['.', '!', '?', '…']);
-            let step = if last { 0 } else { ((hash(i as i32, 3, 9) * 3.0) as i32 - 1 + (i as i32 % 2)).clamp(-1, 2) };
-            place = if last { 0 } else { (place + step).clamp(-1, 4) };
-            // steps of a scale in which nothing sounds wrong
-            let tone = [-3.0, 0.0, 2.0, 4.0, 7.0, 9.0][(place + 1) as usize];
-            let end = if word.ends_with('?') {
-                5.0
-            } else if last {
-                -3.0
-            } else {
-                0.0
-            };
-            for (j, n) in notes.iter_mut().enumerate().skip((from / STEP) as usize) {
-                *n = tone + end * smooth(0.35, 1.0, (j as f32 * STEP - from) / (to - from).max(0.05));
-            }
-        }
-        let (mut first, mut second, mut third, mut body, mut air, mut dull) =
-            (Tilt::default(), Tilt::default(), Tilt::default(), Tilt::default(), Tilt::default(), Tilt::default());
-        let (mut turn, mut note, mut loud, mut hiss) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
-        let slow = |ms: f32| 1.0 - (-1000.0 / (ms * RATE)).exp();
-        self.wave = (0..(self.seconds() * RATE) as usize)
-            .map(|i| {
-                let t = i as f32 / RATE;
-                let s = self.at(t);
-                let j = ((t / STEP) as usize).min(self.air.len() - 1);
-                note += (notes[j] + 1.6 * s.beat - note) * slow(28.0);
-                loud += (self.air[j][0] * s.on - loud) * slow(9.0);
-                hiss += (self.air[j][1] * s.on - hiss) * slow(6.0);
-                let f = pitch * 2f32.powf(note / 12.0) * (1.0 + 0.006 * (t * 34.0).sin());
-                let dt = f / RATE;
-                turn = (turn + dt).fract();
-                // a saw without the sharp corner that would ring
-                let corner = match () {
-                    _ if turn < dt => 2.0 * (turn / dt) - (turn / dt).powi(2) - 1.0,
-                    _ if turn > 1.0 - dt => ((turn - 1.0) / dt + 1.0).powi(2),
-                    _ => 0.0,
-                };
-                let cords = dull.go(2.0 * turn - 1.0 - corner, 1500.0, 0.8)[0];
-                // the mouth: the first resonance goes with the jaw, the second with the lips; short throats are higher
-                let short = (pitch / 125.0).powf(0.3);
-                let a = first.go(cords, lerp(270.0, 820.0, s.open) * short, 0.09)[1];
-                let b = second.go(cords, lerp(720.0, 2250.0, clamp01(s.wide)) * short, 0.07)[1];
-                let c = third.go(cords, 2800.0 * short, 0.06)[1];
-                let hum = body.go(cords, f * 1.3, 0.5)[0];
-                let s = air.go(hash(i as i32, 77, 3) * 2.0 - 1.0, 5200.0, 0.35)[1];
-                (0.5 * a + 0.3 * b + 0.1 * c + 0.5 * hum) * loud * (0.35 + 0.65 * smooth(0.0, 0.35, self.at(t).open)) + 0.05 * s * hiss
-            })
-            .collect();
-        self
     }
 
     /// Softens what was found: a mouth is a heavy thing and glides from sound to sound.

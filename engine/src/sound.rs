@@ -31,6 +31,19 @@ pub enum Voice {
     Flute,
     Clarinet,
     MusicBox,
+    /// an old game console: a thin square tone
+    Chip,
+    /// its bass
+    ChipBass,
+    /// three saws and a filter: neon, night, machines
+    Synth,
+    /// the deep bass of a lazy beat, falls onto its note
+    Sub,
+    /// an upright piano that nobody has tuned for years
+    Honky,
+    Brass,
+    /// many people on one "ah"
+    Choir,
 }
 /// How the accompaniment plays. Every chord is one bar of four beats.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -45,6 +58,18 @@ pub enum Feel {
     Calm,
     /// music box over strings: a dream, small things. 70..95
     Dream,
+    /// an old game console: games, pixels, small heroes in a hurry. 130..170
+    Chip,
+    /// saws, a hall drum: neon, night, machines, the eighties. 90..115
+    Synth,
+    /// deep bass, claps, a hat that stumbles: somebody very cool, or who thinks so. 75..95
+    Beat,
+    /// a piano out of tune: silent films, silly chases, a bar fight. 150..190
+    Saloon,
+    /// a hum, a clock, a heart: horror, waiting. 60..85
+    Tension,
+    /// kettledrums, brass, a choir: battle, a huge entrance. 110..140
+    Epic,
 }
 
 /// "A4" -> 440, "Bb3", "F#5"
@@ -63,7 +88,7 @@ fn step(b: u8) -> Option<i32> {
         _ => return None,
     })
 }
-fn midi(n: &str) -> i32 {
+pub(crate) fn midi(n: &str) -> i32 {
     let b = n.as_bytes();
     let bad = || -> ! { panic!("a note like A4, F#5 or Bb3, not {n}") };
     let Some(base) = b.first().and_then(|b| step(*b)) else { bad() };
@@ -75,12 +100,12 @@ fn midi(n: &str) -> i32 {
     let Ok(oct) = rest.parse::<i32>() else { bad() };
     base + shift + (oct + 1) * 12
 }
-fn of_midi(m: i32) -> f32 {
+pub(crate) fn of_midi(m: i32) -> f32 {
     440.0 * 2f32.powf((m - 69) as f32 / 12.0)
 }
 
 /// "Em7", "Cmaj7", "D/F#", "Bbadd9": bass and tones as steps from C.
-struct Chord {
+pub(crate) struct Chord {
     bass: i32,
     root: i32,
     tones: Vec<i32>,
@@ -122,18 +147,18 @@ fn chord(name: &str) -> Chord {
 }
 impl Chord {
     /// The bass note, not lower than `from`.
-    fn low(&self, from: i32) -> i32 {
+    pub(crate) fn low(&self, from: i32) -> i32 {
         from + (self.bass - from).rem_euclid(12)
     }
-    fn fifth(&self, from: i32) -> i32 {
+    pub(crate) fn fifth(&self, from: i32) -> i32 {
         from + (self.tones[2] - from).rem_euclid(12)
     }
     /// `n` tones of the chord upwards from `from`.
-    fn up(&self, from: i32, n: usize) -> Vec<i32> {
+    pub(crate) fn up(&self, from: i32, n: usize) -> Vec<i32> {
         (from..from + 48).filter(|m| self.tones.iter().any(|t| (t - m).rem_euclid(12) == 0)).take(n).collect()
     }
     /// Voices close to the last chord, so that the hand hardly moves. The root is left to the bass.
-    fn near(&self, last: &[i32], from: i32, n: usize) -> Vec<i32> {
+    pub(crate) fn near(&self, last: &[i32], from: i32, n: usize) -> Vec<i32> {
         let tones: Vec<i32> =
             if self.tones.len() > 3 { self.tones.iter().copied().filter(|t| *t != self.root).collect() } else { self.tones.clone() };
         let all: Vec<i32> = (from..from + 26).filter(|m| tones.iter().any(|t| (t - m).rem_euclid(12) == 0)).collect();
@@ -165,8 +190,17 @@ impl Tilt {
         [low, band, h]
     }
 }
-fn seconds(n: f32) -> usize {
+pub(crate) fn seconds(n: f32) -> usize {
     (n.max(0.0) * RATE) as usize
+}
+/// A saw at the place `ph` (0..1) that goes on by `d` with every sample, without the sharp corner that would ring.
+pub(crate) fn saw(ph: f32, d: f32) -> f32 {
+    let corner = match () {
+        _ if ph < d => 2.0 * (ph / d) - (ph / d).powi(2) - 1.0,
+        _ if ph > 1.0 - d => ((ph - 1.0) / d + 1.0).powi(2),
+        _ => 0.0,
+    };
+    2.0 * ph - 1.0 - corner
 }
 /// White noise -1..1 that never repeats between notes.
 fn white(i: usize, seed: i32) -> f32 {
@@ -174,7 +208,7 @@ fn white(i: usize, seed: i32) -> f32 {
 }
 
 /// One played note: `long` is how long the key or the finger stays down.
-fn voice(v: Voice, f: f32, long: f32, vel: f32, seed: i32) -> Vec<f32> {
+pub(crate) fn voice(v: Voice, f: f32, long: f32, vel: f32, seed: i32) -> Vec<f32> {
     match v {
         Voice::Guitar => pluck(f, long, vel, seed, 0.16, 0.62, 3.2, true),
         Voice::Pizz => pluck(f, 0.11_f32.min(long), vel, seed, 0.3, 0.42, 0.55, true),
@@ -304,6 +338,7 @@ fn voice(v: Voice, f: f32, long: f32, vel: f32, seed: i32) -> Vec<f32> {
                     * (t / 0.0015).min(1.0)
             })
             .collect(),
+        _ => crate::bands::synth(v, f, long, vel, seed),
     }
 }
 
@@ -415,7 +450,7 @@ impl Sound {
     pub fn play(&mut self, v: Voice, at: f32, note: &str, long: f32, vel: f32, pan: f32) {
         self.sing(v, at, midi(note), long, vel, pan);
     }
-    fn sing(&mut self, v: Voice, at: f32, m: i32, long: f32, vel: f32, pan: f32) {
+    pub(crate) fn sing(&mut self, v: Voice, at: f32, m: i32, long: f32, vel: f32, pan: f32) {
         let seed = self.count;
         let w = voice(v, of_midi(m), long, vel, seed);
         let (gain, room) = match v {
@@ -428,6 +463,13 @@ impl Sound {
             Voice::Flute => (0.3, 0.4),
             Voice::Clarinet => (0.3, 0.34),
             Voice::MusicBox => (0.24, 0.45),
+            Voice::Chip => (0.3, 0.06),
+            Voice::ChipBass => (0.34, 0.02),
+            Voice::Synth => (0.42, 0.2),
+            Voice::Sub => (0.42, 0.02),
+            Voice::Honky => (0.36, 0.2),
+            Voice::Brass => (0.42, 0.45),
+            Voice::Choir => (0.5, 0.6),
         };
         self.put(at, &w, gain, pan, room);
     }
@@ -451,8 +493,8 @@ impl Sound {
                 let vary = 1.0 + (hash(i as i32, 5, 5) - 0.5) * 0.14;
                 let off = (hash(i as i32, 6, 6) - 0.5) * 0.014;
                 let hold = match v {
-                    Voice::Piano | Voice::Guitar | Voice::Rhodes => l * beat * 1.15 + 0.12,
-                    Voice::Strings => l * beat,
+                    Voice::Piano | Voice::Guitar | Voice::Rhodes | Voice::Honky => l * beat * 1.15 + 0.12,
+                    Voice::Strings | Voice::Choir => l * beat,
                     _ => l * beat * 0.92,
                 };
                 self.sing(v, at + t * beat + off, midi(n), hold, (vel * strong * vary).min(1.0), 0.06);
@@ -475,6 +517,7 @@ impl Sound {
                 Some((c, l)) => (c, l.parse().ok().filter(|l| *l > 0.0 && *l <= 4.0).unwrap_or_else(|| panic!("a bar like G or D7:2, not {w}"))),
             })
             .collect();
+        let way = crate::bands::way(chords, bpm);
         let mut t0 = at;
         for (n, (bar, beats)) in bars.iter().enumerate() {
             let beats = *beats;
@@ -626,6 +669,10 @@ impl Sound {
                     }
                     self.sing(Voice::Bass, t0, of(0.0).low(31), beat * 3.6, vel * 0.42, 0.0);
                     self.bowed(&parts, t0, beats * beat, vel * 0.42, &mut last);
+                }
+                _ => {
+                    let next = bars.get(n + 1).filter(|b| b.0 != "-").map(|b| chord(b.0.split('+').next().unwrap()).low(31));
+                    self.bar(feel, &crate::bands::Bar { t0, beat, beats, parts: &parts, n, way, next, vel }, &mut last);
                 }
             }
             t0 += beats * beat;

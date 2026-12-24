@@ -15,7 +15,7 @@ You draw the video yourself. A film is one Rust file: shapes given as lists of p
 cargo run --release --manifest-path SKILL/engine/Cargo.toml -- doctor
 ```
 
-It needs `cargo` (Rust, https://rustup.rs) and `ffmpeg`. If one is missing, tell the user what it is and how large, and install it only after they agree. `cargo` may be at `~/.cargo/bin/cargo` without being on the PATH.
+It needs `cargo` (Rust, https://rustup.rs) and `ffmpeg`. If one is missing, tell the user what it is and how large, and install it only after they agree: `rustup` with `--profile minimal` goes into the home folder without a password and takes about 600 MB, `ffmpeg` comes from the system. `cargo` may be at `~/.cargo/bin/cargo` without being on the PATH.
 
 ## What to read
 
@@ -30,7 +30,7 @@ First this page and `styles.md`, then think up the film (steps 1 to 4 below), an
 | `references/moving.md` | when they walk, run, jump or push |
 | `references/world.md` | when the film happens somewhere or shows an object: twelve places (mountains, street, room, space...) and a hundred things (house, car, phone, cup, barbell...) come ready to be changed |
 | `references/space.md` | when the camera goes round somebody, flies through a place, or dives into a screen |
-| `references/speech.md` | when they speak |
+| `references/speech.md` | when they speak, with a recording or without one: then they murmur |
 | `references/sound.md` | when the film gets sound |
 | `references/critic.md` | before the user sees the film |
 
@@ -38,18 +38,19 @@ First this page and `styles.md`, then think up the film (steps 1 to 4 below), an
 
 1. **Read the request.** Write down everything the user fixed: subject, words on screen, language, style, length, shape, mood. These are requirements; check them again at the end. Fill the gaps yourself (10-15 s, 1920x1080, or 1080x1920 for Reels, Shorts, TikTok and stories, 60 fps) and say in one line what you chose. Ask only if the subject itself is unclear.
 2. **Choose the look.** The user's words come first. If they named none, choose from the subject, or show one frame in all looks and let them point.
-3. **Cast it.** Who does this request need? Decide for each hero in one line: human, animal, robot, thing or a creature of your own; age, build, leg length, face, clothes, one colour, one habit. The hero follows from the subject: a bank card for a bank, a molar for a dentist, a grandfather for a story about memory. **New heroes for every film**: never those of the examples, never the ones from your last film unless the user asks for them back, and never `Person::new()` as it is.
+3. **Cast it.** Who does this request need? Decide for each hero in one line: human, animal, robot, thing or a creature of your own; age, build, leg length, face, clothes, one colour, one habit. For an animal name the two or three things by which one knows it in its shadow (a sloth: long arms, three claws; not a raccoon in a cap) and look at it as small as on a phone. The hero follows from the subject: a bank card for a bank, a molar for a dentist, a grandfather for a story about memory. **New heroes for every film**: never those of the examples, never the ones from your last film unless the user asks for them back, and never `Person::new()` as it is.
    Where are they? A place and the things in it come from `world.md`; decide for each what makes it the one of this story.
-4. **Write the beats** before code, one line each: `1.4 seed lands`. Every beat changes something the viewer cares about, and each one causes the next. Fix the tempo of the music now and put the beats on it. If the film claims something, find the source of every claim now and write both into `facts.md`: a sentence without a source is cheap to drop before it is drawn.
+4. **Write the beats** before code, one line each: `1.4 seed lands`. Every beat changes something the viewer cares about, and each one causes the next. Roll the music now (`cargo run --release --manifest-path SKILL/engine/Cargo.toml -- music` gives three ideas from dice; "Which one" in `references/sound.md` says how to choose), fix its tempo and put the beats on it. If the film claims something, find the source of every claim now and write both into `facts.md`: a sentence without a source is cheap to drop before it is drawn.
    Then go through the beats once more for what critics find in nearly every film:
-   - **Follow every thing** a hero holds, drinks, throws or puts down, from shot to shot: where is it at the beginning and at the end of each? Nothing leaves a hand without going somewhere, nothing arrives without coming from somewhere.
+   - **Follow every thing** a hero holds, drinks, throws or puts down, from shot to shot: where is it at the beginning and at the end of each? Nothing leaves a hand without going somewhere, nothing arrives without coming from somewhere, no door opens without a hand on it.
    - **The hand does it.** What moves a thing touches it at that moment, with fingers round it (`grab`, `sip`, `Gap::Held` in `references/people.md`), and it moves when they do. A weight is felt before it is held: 0.3 s of trembling, bent knees, a floor that gives way.
    - **What the joke hangs on is large**: at least a quarter of the height of the picture, nothing before it, nothing sticking out behind the head.
    - **Something new at least every second**, unless the viewer waits for the payoff. A hero who stands with his hands on his hips for two seconds is a hole. Words need time as well: a second for every two or three words, and the picture stands still for them.
    - **A joke needs a rest before and after it.** Half a second to a second in which nothing moves between what is said and what falls down: an eye that is still reading misses it. The reaction comes within a third of a second.
    - **What matters is not where nobody looks.** What the hero does not notice he does not point at; what the viewer has to notice comes in with a movement, and somebody's eyes follow it.
    - **Over a cut** everybody keeps his side, his pose, what he holds and what he has on, and the next shot is clearly nearer or further (one and a half times), or it looks like a fault.
-   - **The end is an action**, not a group that stands there: the last thing happens, somebody reacts, and within a second it is over.
+   - **The end is an action**, not a group that stands there: the last thing happens, somebody reacts with another face **and** another pose, and one has a second to see it. A film that stops half a second after its last word has lost its joke.
+   - **When time flies, everything flies but the hero**: cars, people, clouds and shadows race, and when night comes the windows and lamps go on. Hands of a clock alone look like a broken clock.
 5. **Start the film** in the user's project, never in the skill folder:
    ```bash
    cargo run --release --manifest-path SKILL/engine/Cargo.toml -- new my-film 1920x1080
@@ -97,6 +98,8 @@ While you draft: `frame 3.2 out/frame.png 0.5` is half the size and four times f
 | `orbit.rs` | a camera that goes all the way round a girl with a lantern in a wood at night: a painted distance, trees put up like stamps, light that throws shadows, a loop without a seam |
 | `places.rs` | one picture: the twelve places, each with its own hour, weather and hero; a hero who floats or swims, a helmet of glass |
 | `knight.rs` | what the skill can do, in 30 seconds: a request is typed and the picture obeys, looks change on the beat, a creature of its own (`paint_dragon`), a hero who climbs out of his picture and uses the cursor as a weapon |
+| `voices.rs` | fourteen heroes, each with the voice that belongs to it |
+| `bands.rs` | every kind of music, one after another |
 | `sign.rs` | an animated title, 80 lines: letters fall, bounce and light up, each on its note |
 
 ## Rules that hold in every film

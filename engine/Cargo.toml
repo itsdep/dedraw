@@ -1,6 +1,6 @@
 [package]
 name = "dedraw"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Paints animated pictures: real light on drawn shapes, bristle brushes, ink lines. No dependencies, video goes to ffmpeg."
 license = "MIT"

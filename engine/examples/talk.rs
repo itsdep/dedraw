@@ -668,16 +668,16 @@ fn main() {
         || {
             let long = talk().seconds() + START + 1.2;
             let mut s = Sound::new(long);
-            const TEMPO: f32 = 100.0;
+            const TEMPO: f32 = 92.0;
             let bar = 240.0 / TEMPO;
             let mut at = 0.0;
             for chords in ["Fmaj7 Dm7", "Bbmaj7 C7"].iter().cycle() {
                 if at + bar * 2.0 > long {
                     break;
                 }
-                at = s.band(Feel::Stroll, at, TEMPO, chords, 0.8);
+                at = s.band(Feel::Beat, at, TEMPO, chords, 0.8);
             }
-            s.band(Feel::Stroll, at, TEMPO, "F:4", 0.8);
+            s.band(Feel::Beat, at, TEMPO, "F:4", 0.8);
             s.voice(talk(), START);
             for c in changes() {
                 s.whoosh(c - 0.12, 0.34, 500.0, 2600.0, 0.35, [-0.4, 0.4]);

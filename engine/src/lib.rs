@@ -8,6 +8,8 @@ macro_rules! say {
 }
 
 pub mod art;
+mod bands;
+pub use bands::proposals;
 pub mod cast;
 pub mod critic;
 mod effects;
@@ -27,6 +29,7 @@ pub mod steady;
 pub mod talk;
 pub mod text;
 pub mod things;
+pub mod throat;
 pub use art::*;
 pub use cast::cast;
 pub use critic::*;
@@ -44,3 +47,4 @@ pub use steady::*;
 pub use talk::*;
 pub use text::*;
 pub use things::*;
+pub use throat::*;

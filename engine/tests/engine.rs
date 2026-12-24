@@ -349,9 +349,50 @@ fn a_sound_in_a_circle_has_no_seam() {
     assert!((ring[0][n - 1] - ring[0][0]).abs() < 0.05, "the end meets the beginning");
     assert!(loud(&ring[0][n - 4000..]) > 0.02, "nothing fades out");
 }
+const FEELS: [Feel; 11] =
+    [Feel::Stroll, Feel::Chase, Feel::Lofi, Feel::Calm, Feel::Dream, Feel::Chip, Feel::Synth, Feel::Beat, Feel::Saloon, Feel::Tension, Feel::Epic];
+/// How much of a sound lies in each octave from 40 Hz up, in dB below the whole.
+fn octaves(w: &[f32]) -> [f32; 8] {
+    let all = loud(w, 0.0, w.len() as f32 / RATE).max(1e-6);
+    std::array::from_fn(|k| {
+        // two poles below, two above: rough, but the same for everybody
+        let (low, high) = ([40.0f32, 80.0].map(|hz| 1.0 - (-std::f32::consts::TAU * hz * 2f32.powi(k as i32) / RATE).exp())).into();
+        let mut m = [0.0f32; 4];
+        let band: Vec<f32> = w
+            .iter()
+            .map(|x| {
+                m[0] += (x - m[0]) * high;
+                m[1] += (m[0] - m[1]) * high;
+                m[2] += (m[1] - m[2]) * low;
+                m[3] += (m[1] - m[2] - m[3]) * low;
+                m[1] - m[2] - m[3]
+            })
+            .collect();
+        (20.0 * (loud(&band, 0.0, w.len() as f32 / RATE) / all).max(1e-3).log10()).max(-45.0)
+    })
+}
+/// What tells two sounds apart: the octaves, how rough and how lively they are, how high.
+fn ear(w: &[f32]) -> [f32; 11] {
+    let o = octaves(w);
+    let move_of = |step: usize| {
+        let l: Vec<f32> = w.chunks_exact(step).map(|c| 10.0 * (c.iter().map(|x| x * x).sum::<f32>() / step as f32 + 1e-6).log10()).collect();
+        l.windows(2).map(|q| (q[1] - q[0]).abs()).sum::<f32>() / l.len() as f32
+    };
+    let turns = w.windows(2).filter(|q| q[0] < 0.0 && q[1] >= 0.0).count() as f32 / w.len() as f32 * RATE;
+    std::array::from_fn(|i| match i {
+        8 => 4.0 * move_of(441),
+        9 => 4.0 * move_of(4410),
+        10 => 12.0 * turns.max(20.0).log2(),
+        i => o[i],
+    })
+}
+fn apart(a: &[f32; 11], b: &[f32; 11]) -> f32 {
+    (a.iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum::<f32>() / 11.0).sqrt()
+}
+
 #[test]
 fn every_band_plays_and_keeps_time() {
-    for feel in [Feel::Stroll, Feel::Chase, Feel::Lofi, Feel::Calm, Feel::Dream] {
+    for feel in FEELS {
         let mut s = Sound::new(7.0);
         // 120 beats a minute: two bars and a half
         let end = s.band(feel, 0.0, 120.0, "Am7 F+G C/E:2", 0.9);
@@ -369,8 +410,108 @@ fn every_band_plays_and_keeps_time() {
 }
 
 #[test]
+fn no_band_shouts_and_no_two_are_the_same_music() {
+    let play = |feel, bpm: f32, chords: &str| {
+        let mut s = Sound::new(720.0 / bpm);
+        s.band(feel, 0.0, bpm, chords, 0.9);
+        s
+    };
+    let all = FEELS.map(|feel| (feel, play(feel, 100.0, "Am F C")));
+    // one can take another feel without mixing the film anew
+    for (feel, s) in &all {
+        assert!((-25.0..-16.5).contains(&s.level()), "{feel:?} plays at {:.1}", s.level());
+    }
+    let ears = all.each_ref().map(|(_, s)| ear(&s.mix()[0]));
+    for i in 5..FEELS.len() {
+        for j in 0..i {
+            assert!(apart(&ears[i], &ears[j]) > 1.5, "{:?} sounds like {:?}: {:.1}", FEELS[i], FEELS[j], apart(&ears[i], &ears[j]));
+        }
+    }
+    // two films with one feel: other chords, another way to play them
+    for feel in &FEELS[5..] {
+        let hits = |chords| {
+            let w = play(*feel, 150.0, chords).mix();
+            (0..64).map(|i| loud(&w[0], i as f32 * 0.05, i as f32 * 0.05 + 0.05)).collect::<Vec<f32>>()
+        };
+        // the first two bars have the same chords, so what differs there is the way
+        let ways: Vec<Vec<f32>> = ["Am F C", "Am F E", "Am F Em", "Am F D"].map(hits).to_vec();
+        let other = ways[1..].iter().map(|w| w.iter().zip(&ways[0]).map(|(a, b)| (a - b).abs()).sum::<f32>() / 64.0).fold(0.0, f32::max);
+        assert!(other > 0.008, "{feel:?} is always played in one way: {other}");
+    }
+}
+
+#[test]
+fn the_dice_know_every_music_and_only_chords_that_exist() {
+    let mut met = std::collections::HashSet::new();
+    for seed in 0..60 {
+        let ideas = proposals(seed * 977, 3);
+        let feels: Vec<&str> = ideas.iter().map(|i| i.split(',').next().unwrap()).collect();
+        assert!(feels[0] != feels[1] && feels[1] != feels[2] && feels[0] != feels[2], "{feels:?}");
+        met.extend(feels.iter().map(|f| f.to_string()));
+        for idea in &ideas {
+            // a name that is not a chord stops the film
+            Sound::new(0.1).band(Feel::Chip, 0.0, 6000.0, idea.split('"').nth(1).unwrap(), 0.0);
+        }
+    }
+    assert_eq!(met.len(), FEELS.len());
+}
+
+#[test]
+fn every_throat_murmurs_in_time_with_the_lips() {
+    let text = "Hello! I fixed the button, as you asked. Do you like it?";
+    let say = |z: &Throat| {
+        let talk = Talk::words(text, 0.0).murmur(z);
+        let mut s = Sound::new(talk.seconds() + 0.4);
+        s.voice(&talk, 0.1);
+        (talk, s.mix()[0].clone())
+    };
+    let all: Vec<_> = Throat::all().iter().map(|(name, z)| (*name, say(z))).collect();
+    for (name, (talk, w)) in &all {
+        assert!(w.iter().all(|v| v.is_finite() && v.abs() < 0.95), "{name}");
+        let level = loudness(&[w.clone(), w.clone()]);
+        assert!((-20.0..-13.0).contains(&level), "{name} is not as loud as a voice: {level:.1}");
+        // the ear of the engine, which knows nothing but the sound, has to see the same mouth
+        let heard = Talk::hear(w.clone(), "");
+        let n = (talk.seconds() * 40.0) as usize;
+        let same = (0..n).map(|i| i as f32 / 40.0).filter(|t| (heard.at(t + 0.1).open > 0.2) == (talk.at(*t).open > 0.2)).count();
+        assert!(same as f32 > 0.8 * n as f32, "{name}: the lips go with {same} of {n}");
+    }
+    let ears: Vec<_> = all.iter().map(|(name, (_, w))| (name, ear(w))).collect();
+    for i in 0..ears.len() {
+        for j in 0..i {
+            assert!(apart(&ears[i].1, &ears[j].1) > 1.0, "{} sounds like {}: {:.1}", ears[i].0, ears[j].0, apart(&ears[i].1, &ears[j].1));
+        }
+    }
+    // the same throat twice is the same voice, with another seed another one
+    let one = |z: Throat| say(&z).1;
+    assert_eq!(one(Throat::man()), one(Throat::man()));
+    assert_ne!(one(Throat::man()), one(Throat { seed: 5, ..Throat::man() }));
+}
+
+#[test]
+fn a_hero_has_the_voice_one_expects() {
+    let hz = |who: Person| who.throat().pitch;
+    let man = hz(Person { beard: true, ..Person::new() });
+    let girl = hz(Person { head: 1.4, ..Person::new() });
+    let mouse = hz(Person { head: 1.5, tall: 0.5, trunk: 0.7, ..Person::beast(Beast::mouse(), "#a0a0a8") });
+    let bear = hz(Person { build: 1.55, ..Person::beast(Beast::bear(), "#94623f") });
+    assert!(bear < man && man < girl && girl < mouse, "{bear} {man} {girl} {mouse}");
+    // plain ones, as they come
+    let plain = |b: Beast| Person::beast(b, "#94623f").throat();
+    assert!(plain(Beast::bear()).pitch < 130.0 && plain(Beast::bear()).rough > 0.6);
+    assert!(plain(Beast::mouse()).pitch > 380.0 && plain(Beast::owl()).whistle > 0.5 && plain(Beast::cat()).pitch > 220.0);
+    assert!(plain(Beast::dog()).pitch < plain(Beast::rabbit()).pitch);
+    assert!(Person::robot("#a9bccb", "#7af4dc").throat().metal > 0.5);
+    assert!(Person::beast(Beast::duck(), "#ffdc5c").throat().nose > 0.5);
+    assert!(Person { age: 1.0, ..Person::new() }.throat().shake > 0.5);
+    let who = Person::new();
+    assert_eq!(who.throat(), who.throat());
+    assert_ne!(who.throat(), Person { top: Mat::new("#ff0000"), ..Person::new() }.throat(), "two of a kind are two voices");
+}
+
+#[test]
 fn a_tune_ends_on_its_beat_and_the_room_is_even() {
-    for v in [Voice::Guitar, Voice::Piano, Voice::Rhodes, Voice::Strings, Voice::Flute, Voice::Clarinet, Voice::MusicBox, Voice::Pizz, Voice::Bass] {
+    for v in [Voice::Guitar, Voice::Piano, Voice::Rhodes, Voice::Strings, Voice::Flute, Voice::Clarinet, Voice::MusicBox, Voice::Pizz, Voice::Bass, Voice::Chip, Voice::ChipBass, Voice::Synth, Voice::Sub, Voice::Honky, Voice::Brass, Voice::Choir] {
         let mut s = Sound::new(4.0);
         assert!((s.tune(v, 0.5, 60.0, "A4:1 -:.5 C#5:.5 | D5:1", 0.8) - 3.5).abs() < 1e-3);
         let [l, r] = s.mix();

@@ -58,7 +58,7 @@ fn main() {
         },
         || {
             let mut s = Sound::new(END);
-            s.band(Feel::Lofi, 0.0, TEMPO, "Am9 Fmaj7", 0.95);
+            s.band(Feel::Synth, 0.0, TEMPO, "Am9 Fmaj7", 0.95);
             for (i, n) in ["A4", "C5", "E5", "G5", "A5", "C6", "E6", "G6"].iter().enumerate() {
                 s.play(Voice::Rhodes, hit(i), n, 1.2, 0.8, i as f32 * 0.16 - 0.55);
                 s.knock(hit(i), 190.0 + 14.0 * i as f32, 0.5);
