@@ -999,30 +999,62 @@ impl Sound {
         done
     }
     pub fn wav(&self) -> Vec<u8> {
-        let w = self.mix();
-        let n = (w[0].len() * 4) as u32;
-        let mut o = vec![];
-        o.extend(b"RIFF");
-        o.extend((36 + n).to_le_bytes());
-        o.extend(b"WAVEfmt ");
-        o.extend(16u32.to_le_bytes());
-        o.extend(1u16.to_le_bytes());
-        o.extend(2u16.to_le_bytes());
-        o.extend((RATE as u32).to_le_bytes());
-        o.extend((RATE as u32 * 4).to_le_bytes());
-        o.extend(4u16.to_le_bytes());
-        o.extend(16u16.to_le_bytes());
-        o.extend(b"data");
-        o.extend(n.to_le_bytes());
-        for (l, r) in w[0].iter().zip(&w[1]) {
-            o.extend(((l * 32767.0) as i16).to_le_bytes());
-            o.extend(((r * 32767.0) as i16).to_le_bytes());
-        }
-        o
+        wav(&self.mix())
     }
+}
+/// A mix as a file.
+pub(crate) fn wav(w: &[Vec<f32>; 2]) -> Vec<u8> {
+    let n = (w[0].len() * 4) as u32;
+    let mut o = vec![];
+    o.extend(b"RIFF");
+    o.extend((36 + n).to_le_bytes());
+    o.extend(b"WAVEfmt ");
+    o.extend(16u32.to_le_bytes());
+    o.extend(1u16.to_le_bytes());
+    o.extend(2u16.to_le_bytes());
+    o.extend((RATE as u32).to_le_bytes());
+    o.extend((RATE as u32 * 4).to_le_bytes());
+    o.extend(4u16.to_le_bytes());
+    o.extend(16u16.to_le_bytes());
+    o.extend(b"data");
+    o.extend(n.to_le_bytes());
+    for (l, r) in w[0].iter().zip(&w[1]) {
+        o.extend(((l * 32767.0) as i16).to_le_bytes());
+        o.extend(((r * 32767.0) as i16).to_le_bytes());
+    }
+    o
 }
 fn noise1(x: f32, seed: i32) -> f32 {
     crate::geom::noise(x, 0.5, seed)
+}
+
+/// Where nothing is heard (below -60 dB) for two seconds or longer: from, to, in seconds.
+pub(crate) fn silences(w: &[Vec<f32>], rate: f32) -> Vec<(f32, f32)> {
+    let hop = (rate * 0.1) as usize;
+    let mut out: Vec<(f32, f32)> = vec![];
+    for i in 0..w[0].len() / hop {
+        let power = w.iter().flat_map(|s| &s[i * hop..(i + 1) * hop]).map(|v| v * v).sum::<f32>() / (hop * w.len()) as f32;
+        if power < 1e-6 {
+            let (from, to) = (i as f32 * 0.1, (i + 1) as f32 * 0.1);
+            match out.last_mut() {
+                Some(l) if from - l.1 < 0.05 => l.1 = to,
+                _ => out.push((from, to)),
+            }
+        }
+    }
+    out.retain(|l| l.1 - l.0 > 1.95);
+    out
+}
+/// The same as a sentence, `None` where something is always heard.
+pub(crate) fn silent(w: &[Vec<f32>], rate: f32) -> Option<String> {
+    let all = silences(w, rate);
+    let long: f32 = all.iter().map(|l| l.1 - l.0).sum();
+    let at: Vec<String> = all.iter().map(|l| format!("{:.1}-{:.1}", l.0, l.1)).collect();
+    let share = 100.0 * long * rate / w[0].len() as f32;
+    (!all.is_empty()).then(|| {
+        let word = if share > 40.0 { "if there is music, one sound is far too loud and has pushed it down" } else { "right if the film holds its breath there" };
+        format!("nothing is heard at {} s, {share:.0}% of the film: {word}", at.join(", "))
+    })
 }
 
 /// How loud a film is, in LUFS: what the web turns everything to.
@@ -1032,7 +1064,9 @@ const CEILING: f32 = 0.78;
 
 /// Loudness in LUFS as every platform measures it (ITU-R BS.1770): weighted like the ear, pauses do not count.
 pub fn loudness(w: &[Vec<f32>; 2]) -> f32 {
-    let (hop, n) = (seconds(0.1), w[0].len());
+    // a sound shorter than the 0.4 s of one measurement is measured with the silence after it: without that a short word would read as nothing
+    let hop = seconds(0.1);
+    let n = w[0].len().max(4 * hop);
     let mut parts = vec![0f64; n / hop.max(1) + 1];
     for side in w {
         // a shelf for what the head does to high notes, then less of the low end

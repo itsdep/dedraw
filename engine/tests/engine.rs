@@ -537,7 +537,7 @@ fn the_critic_gets_numbers_and_pictures() {
     let out = Command::new(env!("CARGO_BIN_EXE_dedraw")).arg("critic").arg(film().join("judge.mp4")).arg(&dir).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let report = std::fs::read_to_string(dir.join("report.txt")).unwrap();
-    assert!(report.contains("LUFS: good") && report.contains("dBFS: good"), "{report}");
+    assert!(report.contains("LUFS: good") && report.contains("dBFS: good") && !report.contains("nothing is heard"), "{report}");
     for name in ["story-1.png", "first-second.png", "phone.png", "loop.png"] {
         assert!(dir.join(name).metadata().is_ok_and(|m| m.len() > 5000), "{name} is missing");
     }
@@ -624,6 +624,33 @@ fn captions_are_about_the_same_length_and_lose_nothing() {
     assert_eq!(lines.join(" "), text);
     assert!(lines.iter().all(|l| l.chars().count() <= 30), "{lines:#?}");
     assert!(lines[..lines.len() - 2].iter().all(|l| l.chars().count() >= 12), "{lines:#?}");
+}
+
+/// "Done!" is shorter than the window of the loudness meter. It once read as silence, was blown up a million times, and the music of the
+/// whole film was gone.
+#[test]
+fn a_short_word_does_not_swallow_the_music() {
+    use dedraw::sound::loudness;
+    let alone = |talk: &Talk| {
+        let mut s = Sound::new(4.0);
+        s.voice(talk, 1.0);
+        s.level()
+    };
+    let phrase = alone(&Talk::words("You are absolutely right, my friend!", 0.0).mumble(320.0));
+    for word in ["Done!", "You", "right!", "No", "Готово!"] {
+        let level = alone(&Talk::words(word, 0.0).mumble(320.0));
+        assert!((level - phrase).abs() < 4.0, "{word}: {level:.1} LUFS, a phrase has {phrase:.1}");
+    }
+    let mut s = Sound::new(12.0);
+    s.band(Feel::Chase, 0.0, 120.0, "C:4 Am:4 F:4 G:4 C:4 Am:4", 0.5);
+    s.voice(&Talk::words("Done!", 0.0).mumble(330.0), 6.0);
+    // a recording in which nobody speaks: its hiss must not be blown up either
+    s.voice(&Talk::hear((0..RATE as usize).map(|i| ((i * 7919) % 101) as f32 * 1e-7).collect(), ""), 9.0);
+    let done = s.mix();
+    let part = |from: f32, to: f32| loudness(&std::array::from_fn(|z| done[z][(from * RATE) as usize..(to * RATE) as usize].to_vec()));
+    for (from, to) in [(0.0, 5.0), (7.5, 11.0)] {
+        assert!((part(from, to) + 14.0).abs() < 4.0, "the music at {from}-{to} s: {:.1} LUFS", part(from, to));
+    }
 }
 
 /// One crash in a film of music: the limiter takes the blow, the music stays as loud as the web plays it. And the noises are of one family:

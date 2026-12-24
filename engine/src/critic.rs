@@ -195,8 +195,8 @@ fn median(v: &[f32]) -> f32 {
     v.get(v.len() / 2).copied().unwrap_or(0.0)
 }
 
-/// The loudest sudden sounds, in seconds, and how loud its last and its first fifth of a second are against the whole film, in dB.
-fn hits(file: &str) -> (Vec<f32>, [f32; 2]) {
+/// The loudest sudden sounds, in seconds, how loud its last and its first fifth of a second are against the whole film, in dB, and where it is silent.
+fn hits(file: &str) -> (Vec<f32>, [f32; 2], Option<String>) {
     let (raw, _) = ffmpeg(&["-v", "error", "-i", file, "-vn", "-ac", "1", "-ar", "16000", "-f", "f32le", "-"]);
     let w: Vec<f32> = raw.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
     let part: Vec<f32> = w.chunks(80).map(|c| c.iter().map(|v| v * v).sum::<f32>() / c.len() as f32 + 1e-9).collect(); // 5 ms each
@@ -214,12 +214,12 @@ fn hits(file: &str) -> (Vec<f32>, [f32; 2]) {
     }
     let mean = |v: &[f32]| db(v.iter().sum::<f32>() / v.len().max(1) as f32 + 1e-9);
     let (n, all) = (part.len().min(40), mean(&part));
-    (out, [mean(&part[part.len() - n..]) - all, mean(&part[..n]) - all])
+    (out, [mean(&part[part.len() - n..]) - all, mean(&part[..n]) - all], crate::sound::silent(&[w], 16000.0))
 }
 
 /// Look at the finished film the way a stranger does, and write everything a critic needs into a folder.
 pub fn critic(file: &str, dir: &str) {
-    let (v, (log, (hits, ends))) = std::thread::scope(|s| {
+    let (v, (log, (hits, ends, silent))) = std::thread::scope(|s| {
         let ear = s.spawn(|| (ffmpeg(&["-i", file, "-vn", "-af", "ebur128=peak=true", "-f", "null", "-"]).1, hits(file)));
         (Video::open(file), ear.join().unwrap_or_default())
     });
@@ -258,6 +258,9 @@ pub fn critic(file: &str, dir: &str) {
                 "sound   {loud:.1} LUFS: {word} (-14 is what the web plays). Highest peak {peak:.1} dBFS: {}",
                 if peak > -1.0 { "too high, it has to stay under -1" } else { "good" }
             ));
+            if let Some(word) = &silent {
+                say(format!("silent  {word}"));
+            }
             for (f, _) in &jumps {
                 let t = v.at(*f);
                 let Some(h) = hits.iter().copied().min_by(|a, b| (a - t).abs().total_cmp(&(b - t).abs())) else { break };

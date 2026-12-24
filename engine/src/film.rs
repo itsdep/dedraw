@@ -205,6 +205,15 @@ impl Under {
     }
 }
 
+/// The sound as a file, with a word if long parts of it are silent.
+fn heard(s: &Sound) -> Vec<u8> {
+    let w = s.mix();
+    if let Some(word) = crate::sound::silent(&w, crate::sound::RATE) {
+        eprintln!("sound: {word}");
+    }
+    crate::sound::wav(&w)
+}
+
 const HELP: &str = "frame SECONDS out.png [scale]        one moment
 sheet out.png [count] [from] [to]    moments side by side
 sheet out.png at 1.2 3.4 7           these moments
@@ -310,13 +319,13 @@ impl Film {
                 let path = ask.get(1).unwrap_or("sound.wav");
                 folder_of(path);
                 match sound() {
-                    Some(s) if std::fs::write(path, s.wav()).is_ok() => say!("{path}"),
+                    Some(s) if std::fs::write(path, heard(&s)).is_ok() => say!("{path}"),
                     Some(_) => stop(&format!("{path} cannot be written")),
                     None => stop("this film has no sound"),
                 }
             }
             Some("cast") => crate::cast::paint_cast(ask.get(1).unwrap_or("cast.png")),
-            Some("check") => me.check(&ask, style.name, &speech, draw),
+            Some("check") => me.check(&ask, style.name, &speech, draw, sound),
             Some("render") => me.render(&ask, music, under.clone(), draw, sound),
             _ => say!("{HELP}\n\nLooks: {}", LOOKS.join(", ")),
         }
@@ -444,7 +453,7 @@ impl Film {
     }
 
     /// What a sheet hides: dead time, jumps, frames that depend on other frames.
-    fn check(&self, ask: &Ask, look: &str, speech: &[String], draw: impl Fn(f32, f32) -> Art + Sync) {
+    fn check(&self, ask: &Ask, look: &str, speech: &[String], draw: impl Fn(f32, f32) -> Art + Sync, sound: impl Fn() -> Option<Sound>) {
         let (start, end) = (ask.num(1, 0.0).max(0.0), ask.num(2, self.seconds).min(self.seconds));
         if end - start < 0.1 {
             stop("check takes from and to in seconds: check 10 12.5");
@@ -579,6 +588,13 @@ impl Film {
             }
         }
 
+        // and nobody who writes the film hears it
+        let ear = if start == 0.0 { sound() } else { None };
+        if let Some(word) = ear.and_then(|s| crate::sound::silent(&s.mix(), crate::sound::RATE)) {
+            bad += 1;
+            say!("sound: {word}.");
+        }
+
         // nobody looks at the edge of the picture while he draws
         if !bare.is_empty() {
             bad += 1;
@@ -650,7 +666,7 @@ impl Film {
             if let Some(s) = sound() {
                 // a whole film that runs in a circle goes on where it began
                 fade = !(s.ring && first == 0 && end == (self.seconds * fps).round() as usize);
-                if std::fs::write(&wav, s.wav()).is_ok() {
+                if std::fs::write(&wav, heard(&s)).is_ok() {
                     ear = Some(wav.to_string_lossy().to_string());
                 }
             }

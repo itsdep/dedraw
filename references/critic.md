@@ -16,6 +16,7 @@ cargo run --release -- critic out/video.mp4 out/critic
 |---|---|---|
 | loudness | about -14 LUFS, between -16 and -12 | The engine does this by itself. For the user's own track: `ffmpeg -i in.mp4 -c:v copy -af loudnorm=I=-14:TP=-1.5:LRA=11 out.mp4` |
 | highest peak | not above -1 dBFS | the same |
+| `silent` | not there, unless the film holds its breath | The loudness is a mean and hides this: one sound far too loud pushes the music down to nothing. Listen to the parts with `s.level()`. `check` and `render` say it too |
 | `hit` | a blow, a landing or a cut and its sound at most 60 ms apart | take both times from one constant. Notes of the music that happen to fall nearby do not count |
 
 Fix the sound before you ask the critic. A film without sound needs a reason.

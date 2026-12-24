@@ -18,19 +18,19 @@ Claude installs the skill, tells you if something is missing, and starts to draw
 
 ## One sentence each
 
-Every film here began as one sentence, given to a Claude that had nothing but this skill. Half a minute each, with music, sounds and an ending.
+Every film here began as one sentence, given to a Claude that had nothing but this skill. Half a minute each. Turn the sound on: the music is made in code too.
 
 *An AI fixes one button: "Done!", and behind it the house is on fire*
 
-<img src="media/button.webp" width="640" alt="A robot is proud of a button while the house behind it burns down">
+https://github.com/user-attachments/assets/1c2b8125-150d-4fdc-84b2-c1c584d54428
 
 *Grandma becomes an esports champion by accident and carries the whole team*
 
-<img src="media/granny.webp" width="640" alt="Grandma hunts a fly with her slipper, hits the keyboard, and the knight on the screen flattens a monster">
+https://github.com/user-attachments/assets/aada0c7e-2198-47f8-8265-95654940120e
 
 *A cat bodybuilder trains a hamster, and the hamster lifts the barbell with one paw*
 
-<img src="media/gym.webp" width="640" alt="A hamster lifts the barbell with one paw, the cat cannot believe it">
+https://github.com/user-attachments/assets/4cb81c59-eccd-4bdc-90a4-cbf9300f005c
 
 <details>
 <summary><b>More: styles, people, places, things</b></summary>

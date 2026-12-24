@@ -680,7 +680,8 @@ impl Sound {
             return;
         }
         // as loud as the music, then the music goes down
-        let own = loudness(&[talk.wave.clone(), talk.wave.clone()]);
+        // a recording in which nobody speaks is not blown up until its hiss roars
+        let own = loudness(&[talk.wave.clone(), talk.wave.clone()]).max(-60.0);
         let band = loudness(&self.wave);
         let gain = 10f32.powf(((if band > -60.0 { band + 2.0 } else { -16.0 }) - own) / 20.0);
         let level = |t: f32| {
