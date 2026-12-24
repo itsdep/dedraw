@@ -20,7 +20,7 @@ It needs `cargo` (Rust), a linker for it, and `ffmpeg`. `cargo` may be at `~/.ca
 | | Rust with a linker | ffmpeg |
 |---|---|---|
 | Windows | `winget install Rustlang.Rustup --override "-y --profile minimal --default-host x86_64-pc-windows-gnu"` (about 850 MB on the disk). This one brings its linker along: no Visual Studio, no administrator. No `winget`: `rustup-init.exe` from https://win.rustup.rs with the same words after it | `winget install Gyan.FFmpeg.Essentials` (120 MB to load, 330 MB on the disk; `doctor` finds it even when the PATH does not know it) |
-| macOS | `xcode-select --install` (0.5 to 1 GB; it opens a window, and the user has to press Install there), then `curl -sSf https://sh.rustup.rs \| sh -s -- -y --profile minimal` (600 MB) | `brew install ffmpeg`. No Homebrew? Its installer (https://brew.sh) brings the linker along too, the user starts it in their own terminal |
+| macOS | `xcode-select --install` (0.5 to 1 GB; it opens a window, and the user has to press Install there), then `curl -sSf https://sh.rustup.rs \| sh -s -- -y --profile minimal` (600 MB) | `brew install ffmpeg`. No Homebrew? Its installer (https://brew.sh) brings the linker along too, the user starts it in their own terminal. A Mac with an Intel processor (`uname -m` says `x86_64`): not with Homebrew, it has no ready ffmpeg for these and would build one for hours; `doctor` prints the line that loads a ready one (50 MB) |
 | Linux | `cc` from the system: `sudo apt install gcc libc6-dev` or `sudo dnf install gcc`, then the same line with `curl` as on macOS | `sudo apt install ffmpeg` or `sudo dnf install ffmpeg` |
 
 What needs a password (`sudo`) the user types in their own terminal: give them the line.

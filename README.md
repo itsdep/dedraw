@@ -128,7 +128,7 @@ You need [Claude Code](https://claude.com/claude-code), Rust with a linker, and 
 | | |
 |---|---|
 | **Windows** | `winget install Rustlang.Rustup --override "-y --profile minimal --default-host x86_64-pc-windows-gnu"`<br>`winget install Gyan.FFmpeg.Essentials`<br>No Visual Studio and no administrator needed. Open a new terminal afterwards |
-| **macOS** | `xcode-select --install`, then [Rust](https://rustup.rs), then `brew install ffmpeg` |
+| **macOS** | `xcode-select --install`, then [Rust](https://rustup.rs), then `brew install ffmpeg`<br>On a Mac with an Intel processor Homebrew would build ffmpeg for hours: take the [ready one](https://evermeet.cx/ffmpeg/) (`ffmpeg` and `ffprobe`) and put both into `~/.local/bin` |
 | **Linux** | `gcc` and `ffmpeg` from your system (`sudo apt install gcc libc6-dev ffmpeg`), then [Rust](https://rustup.rs) |
 
 

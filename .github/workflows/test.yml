@@ -24,7 +24,15 @@ jobs:
         run: |
           case "$RUNNER_OS" in
             Linux) sudo apt-get update -q && sudo apt-get install -yq ffmpeg fonts-dejavu-core ;;
-            macOS) brew install ffmpeg ;;
+            macOS)
+              if [ "$(uname -m)" = x86_64 ]; then
+                # Homebrew has nothing ready for Intel and would build it for hours: the same as `doctor` advises
+                mkdir -p ~/.local/bin
+                for t in ffmpeg ffprobe; do curl -fLo /tmp/$t.zip --retry 3 https://evermeet.cx/ffmpeg/$t-9.1.zip && unzip -o /tmp/$t.zip -d ~/.local/bin; done
+                echo "$HOME/.local/bin" >>"$GITHUB_PATH"
+              else
+                brew install ffmpeg
+              fi ;;
             Windows) choco install ffmpeg -y --no-progress ;;
           esac
       - name: tests

@@ -11,6 +11,10 @@ use std::{
 pub fn ffmpeg_missing() -> String {
     let how = match env::consts::OS {
         "windows" => "winget install Gyan.FFmpeg.Essentials (no administrator needed)",
+        "macos" if env::consts::ARCH == "x86_64" => {
+            "Homebrew has no ready ffmpeg for a Mac with an Intel processor and would build one for hours. Take the ready one that ffmpeg.org links to:\n\
+             mkdir -p ~/.local/bin; for t in ffmpeg ffprobe; do curl -fLo /tmp/$t.zip https://evermeet.cx/ffmpeg/$t-9.1.zip && unzip -o /tmp/$t.zip -d ~/.local/bin; done"
+        }
         "macos" => "brew install ffmpeg",
         _ => "sudo dnf install ffmpeg, or sudo apt install ffmpeg, or sudo pacman -S ffmpeg",
     };
