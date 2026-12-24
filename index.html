@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>dedraw: a cartoon skill for Claude Code</title>
+<meta name="description" content="A free cartoon and animation skill for Claude Code. Describe a cartoon in one sentence: Claude draws the characters, light and music in code and renders an MP4. No video model, no API keys.">
+<link rel="canonical" href="https://itsdep.github.io/dedraw/">
+<link rel="icon" href="img/icon.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="dedraw: a cartoon skill for Claude Code">
+<meta property="og:description" content="Describe a cartoon in one sentence. Claude draws it in code and gives you an MP4.">
+<meta property="og:url" content="https://itsdep.github.io/dedraw/">
+<meta property="og:image" content="https://itsdep.github.io/dedraw/img/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="fonts/grandstander.woff2" as="font" type="font/woff2" crossorigin>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareSourceCode","name":"dedraw","description":"A cartoon and animation skill for Claude Code. Claude draws the film in code and renders it to MP4.","codeRepository":"https://github.com/itsdep/dedraw","programmingLanguage":"Rust","license":"https://opensource.org/license/mit","url":"https://itsdep.github.io/dedraw/","author":{"@type":"Person","name":"itsdep","url":"https://github.com/itsdep"}}
+</script>
+<style>
+@font-face{font-family:Grandstander;src:url(fonts/grandstander.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"Instrument Sans";src:url(fonts/instrument-sans.woff2) format("woff2");font-weight:400 700;font-display:swap}
+:root{--red:#a82a24;--cream:#fff3d9;--soft:#f6cdb8;--ink:#1d1520;--coat:#e9ac34;--sky:#a9dcee;--ease:cubic-bezier(.2,.7,.2,1);color-scheme:light;--g:max(5vw,16px,calc((100vw - 1240px)/2))}
+*{box-sizing:border-box;min-width:0}
+html{overflow-x:clip;scroll-behavior:smooth;scroll-padding-top:16px}
+body{margin:0;background:var(--red);color:var(--cream);font:17px/1.55 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.say,.logo{overflow-wrap:anywhere;font-family:Grandstander,"Comic Neue",system-ui,sans-serif;font-weight:600;line-height:1.1;margin:0;text-wrap:balance}
+p{margin:0;max-width:62ch}
+a{color:inherit;text-underline-offset:4px}
+img,video{display:block;max-width:100%;height:auto}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--coat);outline-offset:3px}
+.band{padding:clamp(56px,7vw,104px) var(--g)}
+.in{max-width:1240px;margin:0 auto}
+h2{font-size:clamp(30px,3.6vw,44px)}
+
+nav{display:flex;align-items:center;gap:24px;padding:16px var(--g)}
+.logo{font-size:28px;text-decoration:none;margin-right:auto;padding-top:4px}
+nav a:not(.logo){text-decoration:none;padding:12px 0}
+nav a:not(.logo):hover{text-decoration:underline}
+
+.hero{display:grid;grid-template-columns:minmax(calc(var(--g) + 440px),5fr) minmax(0,8fr);grid-template-areas:"head film" "say say"}
+.head{grid-area:head;align-self:center;padding:24px 40px 40px var(--g)}
+h1{font-size:clamp(38px,4.3vw,64px);line-height:1.04}
+.head p{margin-top:24px;color:var(--cream);max-width:40ch}
+.acts{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;margin-top:32px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:8px 20px;border:0;border-radius:8px;background:var(--coat);color:var(--ink);font-weight:600;text-decoration:none;transition:background-color .16s var(--ease)}
+.btn:hover{background:#f5c050}
+.film{grid-area:film;position:relative;height:min(64vh,680px);min-height:380px;background:var(--ink);overflow:hidden}
+.film video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.film .new{clip-path:inset(0 100% 0 0)}
+.film .new.go{clip-path:inset(0);transition:clip-path .6s var(--ease)}
+.stop{position:absolute;right:12px;bottom:12px;min-height:44px;padding:0 16px;border:0;border-radius:8px;background:var(--ink);color:var(--cream);font-size:15px}
+.ask{grid-area:say;background:var(--cream);color:var(--ink);padding:28px var(--g) 32px}
+.say{font-size:clamp(24px,2.3vw,33px);font-weight:500;text-wrap:pretty}
+.say b{font-weight:600;color:var(--red)}
+.say i{display:inline-block;width:3px;height:1em;margin-left:3px;background:var(--red);vertical-align:-.12em}
+.looks{display:flex;flex-wrap:wrap;gap:4px;margin:16px 0 0 -12px}
+.looks button{min-height:44px;padding:0 12px;border:0;border-radius:8px;background:none;font-size:17px;transition:background-color .16s var(--ease)}
+.looks button:hover{background:#f3dfb8}
+.looks [aria-pressed=true]{background:var(--ink);color:var(--cream)}
+
+.films{background:var(--ink)}
+.films h2+p{margin-top:16px;color:#d9cbd0}
+.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:56px 32px;margin-top:48px}
+figure{margin:0}
+#row figure:first-child{grid-column:1/-1}
+figure video{width:100%;aspect-ratio:16/9;background:#000;border-radius:8px}
+figcaption{display:flex;justify-content:space-between;align-items:start;gap:24px;margin-top:20px}
+figcaption .say{font-size:23px;line-height:1.25}
+figure:first-child .say{font-size:clamp(24px,2.7vw,36px)}
+.copy{flex:none;min-height:44px;padding:0 16px;border:1px solid currentColor;border-radius:8px;background:none;font-size:15px;transition:background-color .16s var(--ease)}
+.copy:hover{background:#ffffff1f}
+
+.cast{background:var(--sky);color:var(--ink);}
+.gulls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px 24px;margin-top:40px}
+.gulls img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px}.gulls figcaption{display:block;margin-top:12px}
+.more{margin-top:72px;font-size:clamp(24px,2.3vw,33px);max-width:26ch}
+.en{margin-top:6px;font-size:16px;color:#d9cbd0}
+.more+p{margin-top:16px;color:#d9cbd0}.long{margin-top:32px}
+figure video.tall{aspect-ratio:9/16}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px 64px;margin-top:40px}
+.facts h3{font-size:23px;margin-bottom:8px}
+.lead{margin-top:16px}.wall{display:flex;flex-wrap:wrap;gap:40px 24px;margin:40px 0 72px}
+.wall figure{flex:var(--w) 1 calc(var(--w)*420px)}.wall img{width:100%;border-radius:8px}.wall figcaption{display:block;margin-top:12px;max-width:52ch}
+
+.get{background:var(--coat);color:var(--ink)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:48px 64px;margin-top:40px}
+.two h3{font-size:23px}
+.two p{margin-top:12px}
+.code{display:grid;gap:16px;justify-items:start;margin-top:20px;padding:24px;border-radius:12px;background:var(--ink);color:var(--cream)}
+.code .say{font-size:23px;line-height:1.3}
+pre{margin:0;max-width:100%;font:15px/1.7 ui-monospace,"Cascadia Code",Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+
+.know{background:var(--cream);color:var(--ink)}
+dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px 64px;margin:40px 0 0}
+dt{font:600 21px/1.25 Grandstander,system-ui,sans-serif}
+dd{margin:8px 0 0;max-width:58ch}
+
+footer{display:flex;flex-wrap:wrap;gap:12px 32px;padding:40px var(--g)}
+footer p{margin-right:auto}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+@media(max-width:860px){
+ .hero{grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "film" "say"}
+ .head{padding:16px var(--g) 32px}
+ .film{height:auto;min-height:0;aspect-ratio:4/3}
+ .row,.facts,.two,dl{grid-template-columns:minmax(0,1fr)}
+ .looks{flex-wrap:nowrap;overflow-x:auto;margin-right:calc(-1*var(--g));scrollbar-width:none}
+ .looks button{flex:none}
+ .wall figure{flex-basis:calc(var(--w)*300px)}
+}
+@media(max-width:520px){.wall figure{flex-basis:100%}.gulls{gap:24px 12px}nav .far{display:none}#row figcaption{display:grid;gap:16px;justify-items:start}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+@media(max-width:1100px){.ask .say{min-height:3.4em}}
+</style>
+</head>
+<body>
+<nav>
+ <a class="logo" href="#top">dedraw</a>
+ <a class="far" href="#films">Films</a>
+ <a href="#install">Install</a>
+ <a href="https://github.com/itsdep/dedraw">GitHub</a>
+</nav>
+
+<main id="top">
+<section class="hero">
+ <div class="head">
+  <h1>Claude draws the cartoon you describe</h1>
+  <p>dedraw is a free cartoon and animation skill for Claude Code. You write a sentence. Claude draws the set and the characters in code, lets them act, writes the music and gives you an MP4.</p>
+  <div class="acts"><a class="btn" href="#install">Install the skill</a><a href="#films">Watch the films</a></div>
+ </div>
+ <div class="film">
+  <video id="now" src="styles/painted.mp4" poster="styles/painted.webp" muted loop playsinline aria-label="A cat in a headband stirs a pot at a noodle stall while another cat waits in the rain"></video>
+  <button class="stop" id="stop" type="button">Pause</button>
+ </div>
+ <div class="ask">
+  <p class="say" style="max-width:none">Draw me a cat who runs a noodle stall at night in the rain, in <b id="word">paint</b><i aria-hidden="true"></i></p>
+  <div class="looks" id="looks" role="group" aria-label="Style of the film"></div>
+ </div>
+</section>
+
+<section class="band films" id="films"><div class="in">
+ <h2>One sentence each</h2>
+ <p>These are the requests exactly as they were typed, typos and all, each given once to a Claude that had nothing but this skill. Any language works. Turn the sound on: the music is made in code too.</p>
+ <div class="row" id="row"></div>
+ <h3 class="more">Keep talking, and it goes further</h3>
+ <p>This half-minute film also began as a sentence: an AI fixes one button, and behind it the house is on fire. Then came notes and a second version.</p>
+ <figure class="long"><video controls playsinline preload="none" poster="films/button.webp" src="films/button.mp4" aria-label="A robot proudly fixes a doorbell button while the house behind it burns"></video></figure>
+</div></section>
+
+<section class="band cast"><div class="in">
+ <h2>It draws what you ask for</h2>
+ <p class="lead">There is no library of clips behind it. Four Claudes got the same request, “an old fisherman argues with a seagull about a fish”, and only the style was different.</p>
+ <div class="gulls">
+  <figure><img src="img/gull-30s.webp" width="1400" height="1050" loading="lazy" alt="A black and white cartoon fisherman with noodle arms pulls a fish away from a seagull"><figcaption>“as a 1930s rubber hose cartoon”</figcaption></figure>
+  <figure><img src="img/gull-grim.webp" width="1400" height="788" loading="lazy" alt="A hooded fisherman faces a huge ragged gull over a glowing fish in the dark"><figcaption>“as grim dark fantasy”</figcaption></figure>
+  <figure><img src="img/gull-toddlers.webp" width="1400" height="1050" loading="lazy" alt="A round friendly fisherman and a round seagull in soft bright colors"><figcaption>“as a cute picture book for toddlers”</figcaption></figure>
+  <figure><img src="img/gull-none.webp" width="1400" height="1050" loading="lazy" alt="A linocut of a bearded fisherman and a shouting seagull"><figcaption>No style given. Claude chose a linocut</figcaption></figure>
+ </div>
+ <h3 class="more">Ask for a picture, an ad, an animal nobody prepared</h3>
+ <div class="wall">
+  <figure style="--w:1.778"><img src="img/octopus.webp" width="1500" height="844" loading="lazy" alt="An orange octopus holds eight frying pans in the galley of a submarine, pancakes in the air"><figcaption>An octopus cook flips eight pancakes at once in the galley of a submarine. A real octopus, no clothes</figcaption></figure>
+  <figure style="--w:.8"><img src="img/king.webp" width="1200" height="1500" loading="lazy" alt="A fat ginger cat in a crown glares from a golden throne"><figcaption>a picture of my cat as a king, she is orange and very fat and always angry</figcaption></figure>
+  <figure style="--w:.5625"><video class="tall" controls playsinline preload="none" poster="films/kettle.webp" src="films/kettle.mp4" aria-label="A vertical ad for a coffee shop called Blue Kettle"></video><figcaption>short vertical video for my coffee shop, its called Blue Kettle, opening on monday</figcaption></figure>
+  <figure style="--w:.714"><img src="img/wave.webp" width="1500" height="2100" loading="lazy" alt="A woodblock print of a blue wave with claws of foam around a red vending machine"><figcaption>In the manner of an old Japanese woodblock print: a wave swallows a vending machine</figcaption></figure>
+  <figure style="--w:1"><img src="img/giraffe.webp" width="1500" height="1500" loading="lazy" alt="A giraffe folded into a lift with three penguins, seen from the ceiling"><figcaption>A giraffe stuck in a lift with three penguins, seen straight from above</figcaption></figure>
+ </div>
+ <div class="facts">
+  <div><h3>The heroes act</h3><p>A snail slides, a lighthouse walks on three legs, a cup waves. They hold things, look at each other and react.</p></div>
+  <div><h3>They speak, with your voice or their own</h3><p>Give a recording and its text, and the lips follow every word. Without one they murmur: a robot rings, a bear growls, a granny trembles.</p></div>
+  <div><h3>The music follows the picture</h3><p>Eleven kinds, from a saloon piano to an 8-bit console. Rain, steps and knocks as well. No samples and nothing to license.</p></div>
+  <div><h3>You can change one thing</h3><p>A film is code. Say “make the cat ginger”, and the cat turns ginger and nothing else moves.</p></div>
+ </div>
+</div></section>
+
+<section class="band get" id="install"><div class="in">
+ <h2>Install it by asking</h2>
+ <div class="two">
+  <div><h3>Say this to Claude Code</h3>
+   <div class="code"><p class="say" id="askit">Take the skill from https://github.com/itsdep/dedraw and draw me a cat who runs a noodle stall at night in the rain</p><button class="copy" type="button" data-copy="askit">Copy the request</button></div>
+   <p>Claude installs the skill and tells you if something is missing. It asks before it installs anything else.</p></div>
+  <div><h3>Or install it by hand</h3>
+   <div class="code"><pre id="cmd">npx skills add itsdep/dedraw -g -a claude-code</pre><button class="copy" type="button" data-copy="cmd">Copy the command</button></div>
+   <p>You need Claude Code, <a href="https://rustup.rs">Rust</a> and <a href="https://ffmpeg.org/download.html">ffmpeg</a>, on Linux, macOS or Windows (no Visual Studio needed). Then ask for a cartoon in any folder.</p></div>
+ </div>
+</div></section>
+
+<section class="band know"><div class="in">
+ <h2>Good to know before you start</h2>
+ <dl>
+  <div><dt>Is it an AI video generator?</dt><dd>No. No image, video or audio model is involved. Claude writes a program, and a plain Rust engine paints every frame of it, 60 a second.</dd></div>
+  <div><dt>How long does a film take?</dt><dd>The dad, the toaster, the dog and the kettle took 6 to 13 minutes from the request to the finished MP4, on a desktop with 12 threads. A single picture takes 2 to 5. Longer stories and slower computers need more.</dd></div>
+  <div><dt>What can it not do?</dt><dd>Photorealism. Claude also cannot hear the soundtrack it writes. You can, so tell it what sounds wrong.</dd></div>
+  <div><dt>What does it cost?</dt><dd>The skill is free and open source under the MIT license, and it needs no API key. Claude Code uses your own plan.</dd></div>
+  <div><dt>Where do my files go?</dt><dd>The engine runs on your computer and sends nothing anywhere. Films stay in your own folder.</dd></div>
+  <div><dt>What may I draw?</dt><dd>dedraw is a pen: what you draw with it is up to you. The skill has no list of forbidden subjects, and Claude’s own rules still apply. You choose what to draw and what to publish, so you are the one responsible for the rights to the characters, brands, music and voices you use.</dd></div>
+  <div><dt>Something looks wrong?</dt><dd><a href="https://github.com/itsdep/dedraw/issues">Open an issue</a> with your request and a frame from the film.</dd></div>
+ </dl>
+</div></section>
+</main>
+
+<footer><p>dedraw by <a href="https://github.com/itsdep">itsdep</a>, drawn and written with Claude. An independent project, not affiliated with Anthropic</p><a href="https://github.com/itsdep/dedraw">Source on GitHub</a><a href="https://github.com/itsdep/dedraw/blob/main/LICENSE">MIT license</a></footer>
+<div class="sr" role="status" id="told"></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const films=[
+ ['sink','make me a cartoon of my dad fixing the sink and water goes evrywhere'],
+ ['toaster','ein kurzer Zeichentrickfilm: ein Toaster ist verliebt in den Kühlschrank','de','German: a short cartoon, a toaster is in love with the fridge'],
+ ['dog','hazme un dibujo animado de un perro que le tiene miedo a la aspiradora','es','Spanish: make me a cartoon of a dog who is afraid of the vacuum cleaner'],
+ ['museum','Draw me a 9 second cartoon: a night guard in a museum falls asleep, and the dinosaur skeleton carefully puts a blanket on him.'],
+ ['snail','Draw me an 8 second cartoon: a snail postman slides up to a cactus and hands over a letter. The cactus reads it and says: “This is for my birthday. Last year.”']];
+$('row').innerHTML=films.map(([f,s,l,en])=>`<figure><video controls playsinline preload="none" poster="films/${f}.webp" src="films/${f}.mp4" aria-label="${en||s}"></video><figcaption><div><p class="say" id="s-${f}"${l?` lang="${l}"`:''}>${s}</p>${en?`<p class="en">${en}</p>`:''}</div><button class="copy" type="button" data-copy="s-${f}">Copy</button></figcaption></figure>`).join('');
+
+const looks=[['painted','paint'],['neon','neon'],['engraving','engraving'],['print','print'],['pixel','pixels'],['chalk','chalk'],['comic','comic ink'],['watercolor','watercolor'],['papercut','cut paper'],['clay','clay'],['cartoon','bold cartoon'],['flat','flat color']];
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let now=$('now'),look='painted',turn=0,paused=calm,typing;
+$('looks').innerHTML=looks.map(([l,w])=>`<button type="button" data-look="${l}" aria-pressed="${l===look}">${w}</button>`).join('');
+const play=v=>v.play().catch(()=>{});
+const label=()=>{$('stop').textContent=paused?'Play':'Pause'};
+if(!calm)play(now);label();
+
+const type=w=>{clearInterval(typing);if(calm){$('word').textContent=w;return}
+ let n=0;typing=setInterval(()=>{$('word').textContent=w.slice(0,++n);if(n>=w.length)clearInterval(typing)},45)};
+
+const show=l=>{if(l===look)return;look=l;const my=++turn;
+ for(const b of $('looks').children)b.setAttribute('aria-pressed',b.dataset.look===l);
+ type(looks.find(x=>x[0]===l)[1]);
+ document.querySelectorAll('.film .new').forEach(v=>v.remove());
+ const v=document.createElement('video');
+ Object.assign(v,{muted:true,loop:true,playsInline:true,preload:'auto',src:`styles/${l}.mp4`,className:'new'});
+ v.setAttribute('aria-label',now.getAttribute('aria-label'));
+ v.addEventListener('loadedmetadata',()=>{v.currentTime=(now.currentTime+.12)%v.duration},{once:true});
+ v.addEventListener('seeked',async()=>{if(my!==turn)return;
+  if(!paused){await play(v);if(Math.abs(v.currentTime-now.currentTime)>.1&&v.fastSeek===undefined)now.currentTime=v.currentTime}
+  v.getBoundingClientRect();v.classList.add('go');
+  setTimeout(()=>{if(my!==turn)return;now.remove();now=v;v.className=''},calm?0:640)},{once:true});
+ now.after(v)};
+
+let tour=calm||navigator.connection?.saveData?[]:['neon','print','engraving','painted'];
+const step=()=>{if(!tour.length)return;if(!paused&&!document.hidden&&scrollY<innerHeight/2)show(tour.shift());setTimeout(step,5200)};
+setTimeout(step,4600);
+$('looks').addEventListener('click',e=>{const b=e.target.closest('button');if(b){tour=[];show(b.dataset.look)}});
+$('stop').addEventListener('click',()=>{paused=!paused;tour=[];document.querySelectorAll('.film video').forEach(v=>paused?v.pause():play(v));label()});
+const seen=new IntersectionObserver(([e])=>{if(paused)return;e.isIntersecting?play(now):now.pause()});
+seen.observe(document.querySelector('.film'));
+
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-copy]');if(!b)return;
+ const t=$(b.dataset.copy).textContent;const was=b.dataset.was||(b.dataset.was=b.textContent);
+ try{await navigator.clipboard.writeText(t);b.textContent='Copied';$('told').textContent='Copied'}
+ catch{const r=document.createRange();r.selectNodeContents($(b.dataset.copy));const s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent='Press Ctrl+C'}
+ setTimeout(()=>{b.textContent=was;$('told').textContent=''},1800)});
+}
+</script>
+</body>
+</html>
