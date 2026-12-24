@@ -1,0 +1,6 @@
+{
+  "name": "dedraw",
+  "description": "Cartoons and animated videos drawn in code by Claude",
+  "owner": { "name": "itsdep" },
+  "plugins": [{ "name": "dedraw", "source": "./", "description": "Draws cartoons and animated videos in code: characters who act, light, music, twelve styles" }]
+}

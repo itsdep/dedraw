@@ -1,0 +1,865 @@
+use dedraw::*;
+use std::process::Command;
+
+fn picture() -> Art {
+    let mut a = Art::new(320, 180, 1.0);
+    a.ambient = [0.4; 3];
+    a.lamps = vec![Lamp { at: [60.0, 20.0, 200.0], color: [1.0; 3], power: 1.0, reach: 400.0 }];
+    a.fill(&board(0.0, 0.0, 320.0, 180.0, 0.0, 1), |_| ([0.5, 0.7, 0.8], 1.0));
+    a.obj(&oval(p(160.0, 90.0), 60.0, 50.0), &Mat::new("#d04030").round(40.0), 5.0);
+    a
+}
+
+#[test]
+fn same_picture_every_time() {
+    let (mut a, mut b) = (picture(), picture());
+    a.finish(0.5, 0.05, 0.4, 1);
+    b.finish(0.5, 0.05, 0.4, 1);
+    assert!(a.px == b.px);
+    assert!(a.px.iter().flatten().all(|v| v.is_finite()));
+}
+
+#[test]
+fn all_looks_exist_and_differ() {
+    let all: Vec<_> = LOOKS
+        .iter()
+        .map(|n| {
+            let l = look(n);
+            assert_eq!(l.name, *n);
+            format!("{l:?}")
+        })
+        .collect();
+    for i in 0..all.len() {
+        for j in 0..i {
+            assert_ne!(all[i], all[j]);
+        }
+    }
+}
+
+#[test]
+fn letters_have_holes_and_lines_fit() {
+    let f = Font::find("sans bold");
+    let l = &f.letters("O", p(100.0, 150.0), 120.0)[0];
+    assert_eq!(l.lines.len(), 2);
+    let mut a = Art::new(200, 200, 1.0);
+    a.fill(&board(0.0, 0.0, 200.0, 200.0, 0.0, 1), |_| ([1.0; 3], 1.0));
+    a.words(&f, "O", p(100.0, 150.0), 120.0, [0.0; 3]);
+    let b = l.body.bounds();
+    let mid = a.px[(150.0 + (b[1] + b[3]) / 2.0) as usize * 200 + 100][0];
+    assert!(mid > 0.9, "the O is filled");
+    assert!(a.px.iter().any(|q| q[0] < 0.1));
+    for row in f.wrap("one two three four five six seven", 40.0, 260.0).lines() {
+        assert!(f.width(row, 40.0) <= 260.0);
+    }
+}
+
+#[test]
+fn reel_holds_its_drawings() {
+    let keys = vec![vec![vec![p(0.0, 0.0), p(10.0, 0.0)]], vec![vec![p(0.0, 50.0), p(10.0, 50.0)]]];
+    let r = Reel { keys: &keys, plan: &[(0.0, 0, 0.1), (1.0, 1, 0.2)] };
+    let near = |a: &Drawing, b: &Drawing| a[0].iter().zip(&b[0]).all(|(p, q)| dist(*p, *q) < 0.01);
+    assert!(near(&r.at(0.9), &keys[0]));
+    assert!(near(&r.at(1.5), &keys[1]));
+    // what comes later is still on its way
+    let d = Reel { keys: &[vec![keys[0][0].clone(); 2], vec![keys[1][0].clone(); 2]], plan: r.plan }.loose(1.1, |n| n as f32 * 0.05);
+    assert!(d[0][0][1] > d[1][0][1] + 5.0);
+    let whip = r.tail(1.12, 0, 0.05);
+    assert!(whip[0][1] > whip[1][1] + 5.0);
+}
+
+/// How different two sheets are at the worst point.
+fn worst(a: &Art, b: &Art) -> f32 {
+    a.px.iter().zip(&b.px).flat_map(|(p, q)| (0..3).map(move |z| (p[z] - q[z]).abs())).fold(0.0, f32::max)
+}
+
+#[test]
+fn a_painted_set_can_be_filmed_with_a_moving_camera() {
+    let set = picture();
+    let mut still = Art::new(320, 180, 1.0);
+    still.lay_at(&set, |q| q);
+    assert!(worst(&still, &set) < 1e-4);
+    // the camera goes to the right, the set to the left
+    let mut moved = Art::new(320, 180, 1.0);
+    moved.camera(p(180.0, 90.0), 1.0);
+    moved.lay_at(&set, |q| q);
+    assert!((0..180).all(|y| (0..290).all(|x| (0..3).all(|z| (moved.px[y * 320 + x][z] - set.px[y * 320 + x + 20][z]).abs() < 1e-4))));
+    // a tracked sheet covers only where something was painted, and brings its light along
+    let mut top = Art::new(320, 180, 1.0);
+    top.track();
+    top.tone(&board(0.0, 0.0, 40.0, 40.0, 0.0, 1), [1.0, 0.0, 0.0], 1.0);
+    top.glow(p(260.0, 90.0), 30.0, [1.0; 3], 0.5);
+    let mut both = set.clone();
+    both.lay_at(&top, |q| q);
+    assert!(both.px[20 * 320 + 20][0] > 0.99);
+    assert!(both.px[90 * 320 + 260][0] > set.px[90 * 320 + 260][0] + 0.1);
+    assert_eq!(both.px[170 * 320 + 160], set.px[170 * 320 + 160]);
+}
+
+#[test]
+fn in_a_loop_nobody_jumps_at_the_seam() {
+    let long = 3.7;
+    let at = |t: f32| {
+        let mut a = Art::new(240, 260, 1.0);
+        (a.time, a.around) = (t, long);
+        let who = Person { scarf: Some(Mat::new("#d8483c")), ..Person::new() };
+        who.draw(&mut a, t, |_| Pose { wind: p(40.0, 0.0), ..Pose::stand(p(120.0, 250.0), 0.2, 0.4) });
+        a
+    };
+    let moved = |a: &Art, b: &Art| a.px.iter().zip(&b.px).map(|(a, b)| (0..3).map(|i| (a[i] - b[i]).abs()).sum::<f32>()).sum::<f32>();
+    let (seam, step) = (moved(&at(long - 0.004), &at(0.004)), moved(&at(1.0), &at(1.3)));
+    assert!(seam < 0.2 * step, "{seam} {step}");
+}
+
+#[test]
+fn a_second_camera_replaces_the_first() {
+    let filmed = |times: usize| {
+        let mut a = Art::new(320, 180, 1.0);
+        (0..times).for_each(|_| a.camera(p(200.0, 100.0), 1.7));
+        a.obj(&oval(p(190.0, 90.0), 40.0, 30.0), &Mat::new("#d04030"), 8.0);
+        a
+    };
+    assert!(filmed(1).px == filmed(3).px);
+}
+
+#[test]
+fn an_eye_that_goes_round_sees_things_where_they_are() {
+    let hero = [300.0, 500.0, -200.0];
+    for turn in [0.0, 0.9, 2.2, 3.1, 4.6] {
+        let eye = Eye::round(hero, 1500.0, turn, 90.0, 1400.0, p(960.0, 560.0));
+        // what it goes round stays in its place and keeps its size
+        let (at, k) = eye.see(hero).unwrap();
+        assert!(dist(at, p(960.0, 560.0)) < 0.5 && (k - 1400.0 / 1500.0).abs() < 0.01, "{at:?} {k}");
+        // a point of a flat thing is found again
+        let (u, v) = ([400.0, 0.0, 100.0], [0.0, -300.0, 0.0]);
+        let spot = std::array::from_fn(|i| hero[i] + 0.3 * u[i] + 0.8 * v[i]);
+        let e = eye.plane(eye.see(spot).unwrap().0, hero, u, v).unwrap();
+        assert!(dist(e, p(0.3, 0.8)) < 0.01, "{turn} {e:?}");
+        // what lies behind the eye is not seen
+        assert!(eye.see([hero[0] + 4000.0 * turn.sin(), 500.0, hero[2] + 4000.0 * turn.cos()]).is_none());
+    }
+    use std::f32::consts::PI;
+    // from the front one sees a face, from the right somebody who looks at you when he goes to the right
+    let yaw = |turn: f32, heading: f32| Eye::round(hero, 1500.0, turn, 0.0, 1400.0, p(0.0, 0.0)).yaw(heading).cos();
+    assert!(yaw(0.0, 0.0) > 0.99 && yaw(PI / 2.0, PI / 2.0) > 0.99 && yaw(PI, 0.0) < -0.99);
+}
+
+#[test]
+fn a_stamp_looks_like_the_thing_itself() {
+    let thing = |a: &mut Art| a.fill(&oval(p(100.0, 100.0), 60.0, 80.0), |_| ([0.2, 0.4, 0.1], 1.0));
+    let mut plain = Art::new(320, 180, 1.0);
+    plain.with(Aff::at(p(160.0, 90.0), 0.3, 0.5, 0.5).mul(Aff::at(p(-100.0, -100.0), 0.0, 1.0, 1.0)), |a| thing(a));
+    let mut put = Art::new(320, 180, 1.0);
+    let stamp = Stamp::new(&put, 200.0, 200.0, 1.0, |a| thing(a));
+    put.stamp(&stamp, Aff::at(p(160.0, 90.0), 0.3, 0.5, 0.5).mul(Aff::at(p(-100.0, -100.0), 0.0, 1.0, 1.0)), ([1.0; 3], 0.0), 0.0);
+    let off = plain.px.iter().zip(&put.px).filter(|(a, b)| (0..3).any(|i| (a[i] - b[i]).abs() > 0.12)).count();
+    assert!(off < 60, "{off}");
+}
+
+#[test]
+fn a_thing_keeps_its_lines_whatever_is_drawn_before_it() {
+    let draw = |more: usize| {
+        let mut a = Art::new(320, 180, 1.0);
+        for _ in 0..more {
+            a.pen(&line(&[p(400.0, 0.0), p(500.0, 0.0)]), 3.0, a.ink); // outside of the picture
+        }
+        a.steady(7, |a| a.obj(&oval(p(160.0, 90.0), 60.0, 50.0), &Mat::new("#d04030"), 8.0));
+        a
+    };
+    assert!(draw(0).px == draw(5).px);
+}
+
+#[test]
+fn people_turn_and_walk_without_falling_apart() {
+    let cloth = Mat::new("#4a6aa0");
+    let hats = [Hat::Beanie, Hat::Cap, Hat::Brim, Hat::Cone, Hat::Floppy, Hat::Helmet, Hat::Crown, Hat::Toque, Hat::Helm];
+    let styles = [Hair::Bob, Hair::Short, Hair::Long, Hair::Curly, Hair::Tail, Hair::Bald];
+    let wears = [Wear::Sweater, Wear::Coat, Wear::Hoodie, Wear::Tee, Wear::Dress, Wear::Robe, Wear::Shell, Wear::Jacket];
+    for yaw in [-3.0f32, -1.57, -0.7, 0.0, 0.7, 1.57, 3.0] {
+        // every cut and every hat once in every direction, together with changing hair
+        for i in 0..16 {
+            let (style, wear) = (styles[i % 6], wears[i % 8]);
+            let who = Person {
+                style,
+                wear,
+                low: [Low::Pants, Low::Skirt, Low::Shorts, Low::Cargo][i / 4],
+                hose: (i % 2 == 0).then_some(cloth),
+                hat: (i >= 8).then(|| (hats[i - 8], cloth)),
+                beard: true,
+                glasses: i % 3 > 0,
+                shades: (i % 3 == 0).then_some(cloth),
+                scarf: Some(Mat::new("#d8483c")),
+                ..Person::new()
+            };
+            let mut a = Art::new(240, 260, 1.0);
+            a.fill(&board(0.0, 0.0, 240.0, 260.0, 0.0, 1), |_| ([1.0; 3], 1.0));
+            who.draw(&mut a, 1.3, |z| Pose::walk(p(120.0, 250.0), 0.2, yaw, 500.0 * z));
+            assert!(a.px.iter().flatten().all(|v| v.is_finite()));
+            // the figure stands in the middle and nothing of it flies about at the edge of the picture
+            let ink = |x: usize, y: usize| a.px[y * 240 + x].iter().sum::<f32>() < 2.4;
+            assert!((60..240).filter(|y| (100..140).any(|x| ink(x, *y))).count() > 170, "{style:?} {wear:?} {i} {yaw}");
+            assert!((0..260).all(|y| !ink(2, y) && !ink(237, y)), "{style:?} {wear:?} {i} {yaw}");
+        }
+    }
+}
+
+/// The lowest row of the picture with something on it, and how much of the picture is covered.
+fn covered(who: &Person, q: Pose) -> (f32, usize) {
+    let mut a = Art::new(300, 300, 1.0);
+    a.fill(&board(0.0, 0.0, 300.0, 300.0, 0.0, 1), |_| ([0.0, 1.0, 0.0], 1.0));
+    who.draw(&mut a, 0.0, |_| q);
+    assert!(a.px.iter().flatten().all(|v| v.is_finite()));
+    let seen: Vec<bool> = a.px.iter().map(|c| dist(p(c[0], c[2]), p(0.0, 0.0)) + 1.0 - c[1] > 0.4).collect();
+    let low = (0..300).rev().find(|y| (0..300).any(|x| seen[y * 300 + x])).expect("nobody there");
+    (low as f32, seen.iter().filter(|v| **v).count())
+}
+#[test]
+fn whoever_it_is_the_feet_stay_on_the_ground() {
+    fn box_of(a: &mut Art, _: f32) {
+        a.obj(&card(-100.0, -400.0, 200.0, 400.0, 30.0), &Mat::new("#e8604a"), 5.0);
+    }
+    let cat = Person::beast(Beast::cat(), "#e08a3c");
+    let all = [
+        Person::new(),
+        cat,
+        Person::beast(Beast::duck(), "#f4e8c8"),
+        Person::beast(Beast::hedgehog(), "#e8bc8c"),
+        Person { trunk: 0.62, wear: Wear::Robe, ..Person::new() },
+        Person::beast(Beast::lion(), "#e8aa4c"),
+        Person::robot("#a8b4c4", "#6af0e0"),
+        Person::thing(Thing { paint: box_of, face: [0.0, -250.0, 1.0], flat: true, arms: p(100.0, -180.0) }),
+        Person { wear: Wear::Coat, gaze: Gaze::Dots, jaw: 1.0, long: 1.0, ..Person::new() },
+        Person { wear: Wear::Dress, gaze: Gaze::Slim, jaw: -1.0, long: -1.0, ..Person::new() },
+    ];
+    for (i, who) in all.iter().enumerate() {
+        for tall in [0.45, 1.0, 1.2] {
+            let who = Person { tall, ..*who };
+            for yaw in [0.0, 0.8, 1.5, 2.6, -1.2] {
+                for q in [Pose::stand(p(150.0, 270.0), 0.2, yaw), Pose::walk(p(150.0, 270.0), 0.2, yaw, 130.0)] {
+                    let (low, area) = covered(&who, q);
+                    assert!((low - 270.0).abs() < 9.0, "number {i}, legs {tall}, turned {yaw}: the feet are at {low}");
+                    assert!(area > 1500, "number {i} turned {yaw} is only {area} pixels");
+                }
+            }
+        }
+    }
+}
+#[test]
+fn a_table_covers_the_body_and_not_the_hands() {
+    let table = hex("#00ff00");
+    for who in [Person::new(), Person { wear: Wear::Tee, ..Person::new() }, Person::beast(Beast::bear(), "#7a4c34")] {
+        for yaw in [0.0, 0.6, -0.9] {
+            let mut q = Pose::stand(p(200.0, 0.0), 0.6, yaw);
+            q.at = p(200.0, 300.0);
+            q.arms = [[0.5, 0.3, 1.0, 0.1, -1.0, 0.0]; 2];
+            for (i, x) in [150.0, 250.0].into_iter().enumerate() {
+                who.touch(&mut q, i, p(x, 290.0));
+            }
+            // the table, and something red in the right hand
+            let paint = |q: Pose| {
+                let (mut a, mut order) = (Art::new(400, 600, 1.0), vec![]);
+                let add = |a: &mut Art, gap: Gap| {
+                    order.push(gap);
+                    match gap {
+                        Gap::Table => a.tone(&board(0.0, 262.0, 400.0, 400.0, 0.0, 1), table, 1.0),
+                        Gap::Held => a.tone(&oval(who.hand(&q, 0), 4.0, 4.0), hex("#ff0000"), 1.0),
+                        _ => {}
+                    }
+                };
+                who.draw_between(&mut a, 0.0, |_| q, add);
+                assert_eq!(order, [Gap::Body, Gap::Table, Gap::Neck, Gap::Head, Gap::Held]);
+                a
+            };
+            let is_table = |a: &Art, q: P| (0..3).map(|k| (a.px[q[1] as usize * 400 + q[0] as usize][k] - table[k]).abs()).sum::<f32>() < 0.02;
+            let a = paint(q);
+            assert!(is_table(&a, p(200.0, 345.0)), "the body shows through the table, turned {yaw}");
+            for i in 0..2 {
+                assert!(!is_table(&a, who.hand(&q, i)), "hand {i} is under the table, turned {yaw}");
+            }
+            // an arm that hangs down stays under it, also while the other hand holds something
+            q.arms[1] = [0.1, 0.1, 0.2, 0.0, 0.0, 0.0];
+            assert!(is_table(&paint(q), who.hand(&q, 1)), "a hanging hand comes through the table, turned {yaw}");
+        }
+    }
+}
+#[test]
+fn places_on_the_head_are_where_the_head_is() {
+    fn box_of(a: &mut Art, _: f32) {
+        a.obj(&card(-100.0, -400.0, 200.0, 400.0, 30.0), &Mat::new("#e8604a"), 5.0);
+    }
+    let thing = Thing { paint: box_of, face: [0.0, -250.0, 1.0], flat: false, arms: p(100.0, -180.0) };
+    for who in [Person::new(), Person::beast(Beast::hedgehog(), "#e8bc8c"), Person::thing(thing)] {
+        let mut q = Pose::stand(p(500.0, 900.0), 0.5, 0.0);
+        let r = who.on_head(&q).scale() * 100.0;
+        let (f, n, m) = (who.face_at(&q), who.nose_at(&q), who.mouth_at(&q));
+        assert!(f[1] < n[1] && n[1] < m[1] && m[1] < f[1] + r, "from above: middle, nose, lips");
+        q.head[0] = 0.8;
+        assert!(who.nose_at(&q)[0] > n[0] + r * 0.3, "the nose goes where the head turns");
+        let side = |angle: f32| who.around_head(&q, angle, 0.0, 100.0).1;
+        assert!(side(0.0) > 0.5 && side(3.1) < -0.5, "the nose is on our side, the back of the head is not");
+    }
+}
+#[test]
+fn hips_are_in_the_middle_of_whoever_it_is() {
+    for tall in [0.6, 1.0, 1.3] {
+        let who = Person { tall, ..Person::new() };
+        let q = Pose::stand(p(150.0, 280.0), 0.2, 0.0);
+        let up = (280.0 - who.hips(&q)[1]) / (280.0 - who.face_at(&q)[1]);
+        assert!((0.3..0.65).contains(&up), "{tall} {up}");
+    }
+}
+
+#[test]
+fn a_hand_finds_its_point() {
+    let who = Person::new();
+    let mut q = Pose::walk(p(200.0, 0.0), 1.0, 1.5, 200.0);
+    let goal = p(q.at[0] + 260.0, q.at[1] - 300.0);
+    who.touch(&mut q, 0, goal);
+    assert!(dist(who.hand(&q, 0), goal) < 25.0);
+}
+
+/// Loudness of a part of one side, from..to in seconds.
+fn loud(w: &[f32], from: f32, to: f32) -> f32 {
+    let v = &w[(from * RATE) as usize..(to * RATE) as usize];
+    (v.iter().map(|x| x * x).sum::<f32>() / v.len() as f32).sqrt()
+}
+
+#[test]
+fn sound_is_a_wav_that_does_not_clip() {
+    let mut s = Sound::new(1.0);
+    for n in ["C3", "E3", "G3"] {
+        s.play(Voice::Piano, 0.0, n, 1.0, 1.0, 0.0);
+    }
+    s.slap(0.5, 9.0, 0.0);
+    let w = s.wav();
+    assert_eq!(&w[0..4], b"RIFF");
+    assert_eq!(w.len(), 44 + 44100 * 4);
+    assert!(w[44..].chunks(2).all(|b| i16::from_le_bytes([b[0], b[1]]).unsigned_abs() < 32000));
+}
+
+#[test]
+fn a_sound_in_a_circle_has_no_seam() {
+    let note = |mut s: Sound| {
+        s.play(Voice::Strings, 1.4, "A4", 1.2, 0.8, 0.0);
+        s.mix()
+    };
+    let (ring, plain) = (note(Sound::around(2.0)), note(Sound::new(2.0)));
+    let loud = |w: &[f32]| (w.iter().map(|v| v * v).sum::<f32>() / w.len() as f32).sqrt();
+    let n = ring[0].len();
+    assert!(loud(&ring[0][..8000]) > 0.02 && loud(&plain[0][..8000]) < 1e-4, "what rings over the end is heard at the beginning");
+    assert!((ring[0][n - 1] - ring[0][0]).abs() < 0.05, "the end meets the beginning");
+    assert!(loud(&ring[0][n - 4000..]) > 0.02, "nothing fades out");
+}
+#[test]
+fn every_band_plays_and_keeps_time() {
+    for feel in [Feel::Stroll, Feel::Chase, Feel::Lofi, Feel::Calm, Feel::Dream] {
+        let mut s = Sound::new(7.0);
+        // 120 beats a minute: two bars and a half
+        let end = s.band(feel, 0.0, 120.0, "Am7 F+G C/E:2", 0.9);
+        assert!((end - 5.0).abs() < 1e-3);
+        let [l, r] = s.mix();
+        assert!(l.iter().chain(&r).all(|v| v.is_finite() && v.abs() < 0.9));
+        let level = loudness(&[l.clone(), r]);
+        assert!((level + 14.0).abs() < 1.0, "{feel:?} is not as loud as the web plays: {level:.1}");
+        for t in 0..5 {
+            assert!(loud(&l, t as f32, t as f32 + 1.0) > 0.01, "a hole in the music at {t} s");
+        }
+        // a rest may stand anywhere
+        assert!((Sound::new(7.0).band(feel, 0.0, 120.0, "-:2 Am7 - G:2", 0.9) - 6.0).abs() < 1e-3);
+    }
+}
+
+#[test]
+fn a_tune_ends_on_its_beat_and_the_room_is_even() {
+    for v in [Voice::Guitar, Voice::Piano, Voice::Rhodes, Voice::Strings, Voice::Flute, Voice::Clarinet, Voice::MusicBox, Voice::Pizz, Voice::Bass] {
+        let mut s = Sound::new(4.0);
+        assert!((s.tune(v, 0.5, 60.0, "A4:1 -:.5 C#5:.5 | D5:1", 0.8) - 3.5).abs() < 1e-3);
+        let [l, r] = s.mix();
+        let side = 20.0 * (loud(&l, 0.5, 3.5) / loud(&r, 0.5, 3.5)).log10();
+        assert!(side.abs() < 4.0, "all on one side: {side:.1} dB");
+    }
+}
+
+/// The start film in its own folder, built once for all the tests below. `Clear` has no background.
+#[derive(Clone, Copy)]
+enum Kind {
+    Start,
+    Clear,
+}
+fn folder(kind: Kind) -> &'static std::path::Path {
+    static DIRS: [std::sync::OnceLock<std::path::PathBuf>; 2] = [const { std::sync::OnceLock::new() }; 2];
+    DIRS[kind as usize].get_or_init(|| {
+        let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(["My film", "See through"][kind as usize]);
+        let _ = std::fs::remove_dir_all(&dir);
+        let new = Command::new(env!("CARGO_BIN_EXE_dedraw")).arg("new").arg(&dir).arg("540x960").output().unwrap();
+        assert!(new.status.success(), "{}", String::from_utf8_lossy(&new.stderr));
+        if let Kind::Clear = kind {
+            let main = dir.join("src/main.rs");
+            let text = std::fs::read_to_string(&main).unwrap();
+            assert!(text.contains("set(&mut a);"));
+            std::fs::write(main, format!("#![allow(dead_code)]\n{}", text.replace("set(&mut a);", "a.track();").replacen("//!", "//", 1))).unwrap();
+        }
+        dir
+    })
+}
+fn film() -> &'static std::path::Path {
+    folder(Kind::Start)
+}
+
+#[test]
+fn a_film_finds_the_engine_here_and_on_another_computer() {
+    let engine = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).canonicalize().unwrap();
+    let way = |dir: &std::path::Path| {
+        let text = std::fs::read_to_string(dir.join("Cargo.toml")).unwrap();
+        let way = text.split("path = \"").nth(1).unwrap().split('"').next().unwrap().to_string();
+        assert_eq!(dir.join(&way).canonicalize().unwrap(), engine, "{way}");
+        way
+    };
+    // in one repository with the engine the way is relative: it stays right wherever the repository lies
+    let together = film().canonicalize().unwrap().ancestors().any(|d| d.join(".git").exists() && engine.starts_with(d));
+    assert_eq!(way(film()).starts_with(".."), together);
+    let far = std::env::temp_dir().join(format!("dedraw-far-{}", std::process::id()));
+    assert!(Command::new(env!("CARGO_BIN_EXE_dedraw")).arg("new").arg(&far).output().unwrap().status.success());
+    assert!(std::path::Path::new(&way(&far)).is_absolute());
+    let _ = std::fs::remove_dir_all(&far);
+}
+fn ask_of(kind: Kind, words: &[&str]) -> (bool, String) {
+    let out = Command::new(env!("CARGO"))
+        .current_dir(folder(kind))
+        .env("CARGO_TARGET_DIR", std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("target"))
+        .args(["run", "--release", "--quiet", "--"])
+        .args(words)
+        .output()
+        .unwrap();
+    (out.status.success(), String::from_utf8_lossy(&[out.stdout, out.stderr].concat()).to_string())
+}
+fn ask(words: &[&str]) -> (bool, String) {
+    ask_of(Kind::Start, words)
+}
+/// The first picture of a video: red, green, blue, how solid. With the size of a row.
+fn picture_of(file: &std::path::Path, wide: usize) -> impl Fn(usize, usize) -> [u8; 4] {
+    // only its own decoder reads the see-through part of a webm
+    let own: &[&str] = if file.extension().is_some_and(|e| e == "webm") { &["-c:v", "libvpx-vp9"] } else { &[] };
+
+    let o = Command::new("ffmpeg")
+        .args(["-v", "error", "-nostdin"])
+        .args(own)
+        .arg("-i")
+        .arg(file)
+        .args(["-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgba", "-"])
+        .output()
+        .unwrap();
+    let px = o.stdout;
+    assert!(px.len() >= wide * 4, "{} has no picture: {}", file.display(), String::from_utf8_lossy(&o.stderr));
+    move |x, y| std::array::from_fn(|z| px[(y * wide + x) * 4 + z])
+}
+fn probe(file: &str, what: &str) -> String {
+    let o = Command::new("ffprobe")
+        .args([
+            "-v",
+            "error",
+            "-select_streams",
+            if what == "codec_type" { "a" } else { "v" },
+            "-count_frames",
+            "-show_entries",
+            &format!("stream={what}"),
+            "-of",
+            "csv=p=0",
+        ])
+        .arg(film().join(file))
+        .output();
+    String::from_utf8_lossy(&o.unwrap().stdout).trim().replace("\r", "")
+}
+
+#[test]
+fn a_new_film_renders() {
+    let (ok, text) = ask(&["render", "v.mp4", "0.5", "1", "2", "--look", "clay"]);
+    assert!(ok, "{text}");
+    assert_eq!(probe("v.mp4", "width,height,nb_read_frames"), "270,480,60");
+}
+
+#[test]
+fn odd_sizes_and_gifs_work() {
+    // into a folder that is not there yet
+    let (ok, text) = ask(&["render", "out/new/odd.mp4", "0.351", "0", "0.25"]);
+    assert!(ok, "{text}");
+    assert_eq!(probe("out/new/odd.mp4", "width,height"), "190,336");
+    let (ok, text) = ask(&["render", "small.gif", "0.3", "0", "0.5"]);
+    assert!(ok, "{text}");
+    assert_eq!(probe("small.gif", "codec_name,width"), "gif,162");
+}
+
+#[test]
+fn the_whole_film_has_sound() {
+    let (ok, text) = ask(&["render", "whole.mp4", "0.2"]);
+    assert!(ok, "{text}");
+    assert!(probe("whole.mp4", "codec_type").contains("audio"));
+}
+
+#[test]
+fn a_film_without_a_background_is_see_through() {
+    // 270 wide: the bird stands on the left, nothing is in the upper right corner
+    let (wide, bird, corner) = (270, (72, 400), (265, 5));
+    for name in ["hero.mov", "hero.webm", "hero.gif"] {
+        let (ok, text) = ask_of(Kind::Clear, &["render", name, "0.5", "0", "0.1"]);
+        assert!(ok, "{name}: {text}");
+        let at = picture_of(&folder(Kind::Clear).join(name), wide);
+        assert!(at(corner.0, corner.1)[3] < 4, "{name}: the background is not empty: {:?}", at(corner.0, corner.1));
+        let body = at(bird.0, bird.1);
+        assert!(body[3] > 250 && body[0] > body[2], "{name}: the bird is not there: {body:?}");
+    }
+}
+
+#[test]
+fn it_lies_over_a_colour_and_over_a_video_with_its_sound() {
+    let (ok, text) = ask_of(Kind::Clear, &["render", "green.mp4", "0.5", "0", "0.1", "--over", "#00b140"]);
+    assert!(ok, "{text}");
+    let at = picture_of(&folder(Kind::Clear).join("green.mp4"), 270)(265, 5);
+    assert!((0..3).all(|z| at[z].abs_diff([0, 177, 64][z]) < 9), "not the colour that was asked for: {at:?}");
+
+    let (ok, text) = ask(&["render", "below.mp4", "0.4", "0", "1.5"]);
+    assert!(ok, "{text}");
+    let below = film().join("below.mp4").to_string_lossy().to_string();
+    let (ok, text) = ask_of(Kind::Clear, &["render", "both.mp4", "0.5", "0", "0.5", "--over", &below, "--at", "0.5"]);
+    assert!(ok, "{text}");
+    let both = folder(Kind::Clear).join("both.mp4").to_string_lossy().to_string();
+    assert_eq!(probe(&both, "width,height,nb_read_frames"), "270,480,30");
+    assert!(probe(&both, "codec_type").contains("audio"));
+
+    let (ok, text) = ask(&["render", "x.mp4", "0.3", "0", "0.1", "--over", "#00b140"]);
+    assert!(!ok && text.contains("a.track()"), "a film with a background cannot lie over anything: {text}");
+}
+
+#[test]
+fn the_critic_gets_numbers_and_pictures() {
+    let (ok, text) = ask(&["render", "judge.mp4", "0.3"]);
+    assert!(ok, "{text}");
+    let dir = film().join("critic");
+    let out = Command::new(env!("CARGO_BIN_EXE_dedraw")).arg("critic").arg(film().join("judge.mp4")).arg(&dir).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let report = std::fs::read_to_string(dir.join("report.txt")).unwrap();
+    assert!(report.contains("LUFS: good") && report.contains("dBFS: good"), "{report}");
+    for name in ["story-1.png", "first-second.png", "phone.png", "loop.png"] {
+        assert!(dir.join(name).metadata().is_ok_and(|m| m.len() > 5000), "{name} is missing");
+    }
+}
+
+#[test]
+fn mistakes_get_an_answer_and_not_a_crash() {
+    for words in [
+        &["frame", "abc"][..],
+        &["frame", "1", "x.png", "--look", "anime"],
+        &["render", "x.mp4", "1", "3", "2"],
+        &["render", "x.mp4", "--music", "no.mp3"],
+        &["frame", "1", "--look"],
+    ] {
+        let (ok, text) = ask(words);
+        assert!(!ok && text.contains("error: ") && !text.contains("panicked"), "{words:?}: {text}");
+    }
+}
+
+#[test]
+fn the_start_film_passes_the_check() {
+    let (ok, text) = ask(&["check"]);
+    assert!(ok && text.contains("nothing wrong found"), "{text}");
+}
+
+/// A vowel for `long` seconds: a buzz of 120 Hz through two resonances.
+fn vowel(low: f32, high: f32, long: f32) -> Vec<f32> {
+    let n = (long * RATE) as usize;
+    let mut out = vec![0.0; n];
+    for (hz, wide, power) in [(low, 80.0, 1.0), (high, 120.0, 0.5)] {
+        let r = (-std::f32::consts::PI * wide / RATE).exp();
+        let turn = 2.0 * r * (std::f32::consts::TAU * hz / RATE).cos();
+        let (mut a, mut b) = (0.0, 0.0);
+        for (i, o) in out.iter_mut().enumerate() {
+            let y = if i % (RATE as usize / 120) == 0 { 1.0 } else { 0.0 } + turn * a - r * r * b;
+            (a, b) = (y, a);
+            let edge = (i.min(n - i) as f32 / RATE / 0.03).min(1.0);
+            *o += y * power * (1.0 - r) * edge;
+        }
+    }
+    let top = out.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+    out.iter().map(|v| v / top * 0.5).collect()
+}
+
+#[test]
+fn lips_and_captions_follow_a_voice() {
+    let quiet = |long: f32| vec![0.0; (long * RATE) as usize];
+    let wave = [quiet(0.4), vowel(750.0, 1200.0, 0.45), quiet(0.5), vowel(280.0, 2300.0, 0.45), quiet(0.4)].concat();
+    let talk = Talk::hear(wave, "Ah! Eee.");
+    let (first, second) = (talk.when("ah"), talk.when("eee"));
+    assert!((first - 0.4).abs() < 0.1 && (second - 1.35).abs() < 0.1, "words at {first} and {second}");
+    let (still, ah, ee) = (talk.at(0.15), talk.at(0.62), talk.at(1.58));
+    assert!(still.open < 0.1 && ah.open > 0.5, "{still:?} {ah:?}");
+    assert!(ee.wide > ah.wide + 0.15 && ee.open < ah.open, "{ah:?} {ee:?}");
+    assert_eq!(talk.phrases.len(), 2, "{:?}", talk.phrases);
+    assert!(talk.line(0.6, 24).is_some_and(|l| l.words[0].2 == "Ah!") && talk.line(0.1, 24).is_none());
+}
+
+#[test]
+fn captions_are_about_the_same_length_and_lose_nothing() {
+    let text = "Look: first she turns her head, then the shoulders, and only then the paws. A cat! Yes.";
+    let talk = Talk::words(text, 0.0);
+    let mut lines: Vec<String> = vec![];
+    for i in 0..(talk.seconds() * 50.0) as usize {
+        if let Some(l) = talk.line(i as f32 / 50.0, 22) {
+            let words = l.words.iter().map(|w| w.2.as_str()).collect::<Vec<_>>().join(" ");
+            if lines.last() != Some(&words) {
+                lines.push(words);
+            }
+        }
+    }
+    // nobody has recorded it: it murmurs, and the ear finds the same mouth in that
+    let voice = Talk::words(text, 0.0).mumble(200.0);
+    let mut s = Sound::new(talk.seconds() + 0.5);
+    s.voice(&voice, 0.0);
+    let ear = Talk::hear(s.mix()[0].clone(), "");
+    let (mut same, mut all) = (0, 0);
+    for i in 0..(talk.seconds() * 20.0) as usize {
+        let t = i as f32 / 20.0;
+        all += 1;
+        same += ((ear.at(t).open > 0.2) == (talk.at(t).open > 0.2)) as i32;
+    }
+    assert!(same as f32 > all as f32 * 0.75, "{same} of {all}");
+    assert_eq!(lines.join(" "), text);
+    assert!(lines.iter().all(|l| l.chars().count() <= 30), "{lines:#?}");
+    assert!(lines[..lines.len() - 2].iter().all(|l| l.chars().count() >= 12), "{lines:#?}");
+}
+
+/// One crash in a film of music: the limiter takes the blow, the music stays as loud as the web plays it. And the noises are of one family:
+/// with the same gain none of them is lost and none of them shouts.
+#[test]
+fn a_blow_does_not_make_the_film_quiet() {
+    use dedraw::sound::loudness;
+    let mut s = Sound::new(20.0);
+    s.band(Feel::Chase, 0.0, 120.0, "C:4 Am:4 F:4 G:4 C:4 Am:4 F:4 G:4", 0.5);
+    s.crash(6.0, 1.0, 1.6, 0.0);
+    let level = loudness(&s.mix());
+    assert!((level + 14.0).abs() < 1.0, "{level:.1} LUFS");
+    let one = |f: &dyn Fn(&mut Sound)| {
+        let mut s = Sound::new(1.4);
+        f(&mut s);
+        s.level()
+    };
+    let all = [
+        ("knock", one(&|s| s.knock(0.0, 330.0, 1.0))),
+        ("slap", one(&|s| s.slap(0.0, 1.0, 0.0))),
+        ("clang", one(&|s| s.clang(0.0, 420.0, 0.4, 1.0, 0.0))),
+        ("crash", one(&|s| s.crash(0.0, 1.0, 1.0, 0.0))),
+        ("sack", one(&|s| s.crash(0.0, 0.0, 1.0, 0.0))),
+        ("whistle", one(&|s| s.whistle(0.0, 0.5, 2800.0, 1.0, 0.0))),
+        ("beep", one(&|s| s.beep(0.0, 880.0, 0.15, 1.0, 0.0))),
+        ("slide", one(&|s| s.slide(0.0, 0.5, 1.0, 0.0, |u| 300.0 + 500.0 * u))),
+        ("crunch", one(&|s| s.crunch(0.0, 1.0, 0.0))),
+        ("keys", one(&|s| s.keys(0.0, 1.3, 9.0, 1.0, 0.0))),
+        ("crackle", one(&|s| s.crackle(0.0, 1.3, 1.0, 0.0))),
+    ];
+    for (name, v) in all {
+        println!("{name}: {v:.1} LUFS");
+        assert!((-34.0..-9.0).contains(&v), "{name}: {v:.1} LUFS");
+    }
+}
+
+/// The camera moves by a tenth of a pixel at a time: the level edge of a long thing moves along with it and does not jump.
+#[test]
+fn a_level_edge_does_not_jump() {
+    let grey = |c: [f32; 3]| (c[0] + c[1] + c[2]) / 3.0;
+    for line in [0.0, 6.0] {
+        // the picture of one column at each step, averaged along the bar
+        let look = |i: usize| -> Vec<f32> {
+            let mut a = Art::new(300, 60, 1.0);
+            a.ambient = [0.5; 3];
+            a.lamps = vec![Lamp { at: [100.0, -100.0, 200.0], color: [1.0; 3], power: 1.0, reach: 700.0 }];
+            a.fill(&board(0.0, 0.0, 300.0, 60.0, 0.0, 1), |_| ([1.0; 3], 1.0));
+            let y = 20.0 + 0.1 * i as f32;
+            a.steady(5, |a| a.obj(&Shape { pts: vec![p(-20.0, y), p(320.0, y), p(320.0, y + 19.0), p(-20.0, y + 19.0)], closed: true }, &Mat::new("#c04030").round(8.0), line));
+            (0..60).map(|y| (60..240).map(|x| grey(a.px[y * 300 + x])).sum::<f32>() / 180.0).collect()
+        };
+        let all: Vec<Vec<f32>> = (0..30).map(look).collect();
+        // how much changes from one step to the next; the same for every step, if nothing jumps
+        let steps: Vec<f32> = all.windows(2).map(|w| w[0].iter().zip(&w[1]).map(|(a, b)| (a - b).abs()).sum()).collect();
+        let mean = steps.iter().sum::<f32>() / steps.len() as f32;
+        let most = steps.iter().fold(0.0f32, |m, v| m.max(*v));
+        println!("line {line}: {:?}", steps.iter().map(|v| (v * 1000.0) as i32).collect::<Vec<_>>());
+        assert!(most < mean * 1.8, "line {line}: one step of a tenth of a pixel changes {:.1} times as much as usual", most / mean);
+    }
+}
+
+/// Muscles make somebody wide and nothing else, and long arms reach over a large head.
+#[test]
+fn muscles_and_long_arms() {
+    let wide = |who: Person| {
+        let mut a = Art::new(300, 300, 1.0);
+        a.ambient = [1.0; 3];
+        who.draw(&mut a, 0.0, |_| Pose::stand(p(150.0, 290.0), 0.24, 0.0));
+        let row = |y: usize| (0..300).filter(|x| a.px[y * 300 + x].iter().any(|v| *v > 0.01)).count();
+        (130..200).map(row).max().unwrap()
+    };
+    let usual = Person { wear: Wear::Tank, ..Person::new() };
+    let by = |muscle: f32| wide(Person { muscle, ..usual });
+    let (thin, fit, big) = (by(0.0), by(0.5), by(1.0));
+    assert!(fit as f32 > thin as f32 * 1.1 && big as f32 > fit as f32 * 1.1, "{thin} {fit} {big}");
+
+    let small = Person { trunk: 0.65, ..Person::beast(Beast::mouse(), "#e0a860") };
+    let mut q = Pose::stand(p(150.0, 290.0), 0.24, 0.0);
+    q.arms[0] = [0.0, 3.1, 0.0, 0.0, 0.0, 0.0];
+    let up = |arm: f32| Person { arm, ..small }.arm_at(&q, 0);
+    let (usual, long) = (up(1.0), up(1.8));
+    let far = |a: [P; 3]| (a[2][0] - a[0][0]).hypot(a[2][1] - a[0][1]);
+    assert!((far(long) / far(usual) - 1.8).abs() < 0.25, "{usual:?} {long:?}");
+}
+
+/// An edge that lies just outside the picture lights a thing as it would in a wider picture, or the light jumps when the thing comes in.
+#[test]
+fn the_frame_does_not_change_the_light() {
+    let paint = |w: usize, x: f32| {
+        let mut a = Art::new(w, 200, 1.0);
+        a.ambient = [0.5; 3];
+        a.lamps = vec![Lamp { at: [40.0, -40.0, 260.0], color: [1.0, 0.95, 0.88], power: 0.8, reach: 700.0 }];
+        a.paint(&board(x, 20.0, 150.0, 160.0, 30.0, 1), &Mat::new("#e0e0e0"));
+        a
+    };
+    for x in [48.0, 52.0, 70.0] {
+        let (small, big) = (paint(200, x), paint(400, x));
+        let other = (0..200 * 200).filter(|i| (0..3).any(|z| (small.px[*i][z] - big.px[i / 200 * 400 + i % 200][z]).abs() > 0.02)).count();
+        assert!(other < 30, "{other} points are lit differently at the frame with the thing at {x}");
+    }
+}
+
+#[test]
+fn speech_begins_and_ends_softly() {
+    // the first word is at 0: the mouth must be on its way before it, and nothing may switch on from one frame to the next
+    let talk = Talk::words("Go! Now.", 0.0);
+    let at = |i: i32| talk.at(i as f32 / 60.0);
+    for i in -30..(talk.seconds() * 60.0) as i32 + 30 {
+        let (a, b) = (at(i), at(i + 1));
+        assert!((a.on - b.on).abs() < 0.13 && (a.open - b.open).abs() < 0.4, "{i}: {a:?} {b:?}");
+    }
+    assert!(at(-30).on == 0.0 && at((talk.seconds() * 60.0) as i32 + 30).on == 0.0);
+}
+
+#[test]
+fn a_shape_that_is_not_there_does_not_end_the_film() {
+    let mut a = Art::new(200, 200, 1.0);
+    let before = a.px.clone();
+    let bad = Shape { pts: vec![p(10.0, 10.0), p(f32::NAN, 40.0), p(90.0, 90.0)], closed: true };
+    a.obj(&bad, &Mat::new("#ff0000"), 4.0);
+    a.tone(&bad, [1.0; 3], 1.0);
+    a.pen(&line(&[p(0.0, 0.0), p(f32::INFINITY, 3.0)]), 4.0, [1.0; 3]);
+    a.brush(&line(&[p(0.0, 0.0), p(f32::NAN, 3.0)]), &Brush::new("#ffffff", 9.0));
+    assert!(a.px == before);
+}
+
+#[test]
+fn the_tail_of_a_bubble_is_slim_on_every_side() {
+    for tip in [p(40.0, 160.0), p(-50.0, -150.0), p(320.0, 20.0), p(-260.0, 130.0)] {
+        let b = bubble(p(0.0, 0.0), 400.0, 110.0, tip);
+        // halfway from the edge to the tip
+        let s = mix2(p(0.0, 0.0), tip, 0.8);
+        let away = |q: P| ((q[0] - s[0]) * tip[0] + (q[1] - s[1]) * tip[1]).abs() / dist(tip, p(0.0, 0.0));
+        let side = |q: P| ((q[0] - s[0]) * tip[1] - (q[1] - s[1]) * tip[0]) / dist(tip, p(0.0, 0.0));
+        let near: Vec<f32> = b.pts.iter().filter(|q| away(**q) < 8.0).map(|q| side(*q)).collect();
+        let wide = near.iter().fold(0f32, |m, v| m.max(*v)) - near.iter().fold(0f32, |m, v| m.min(*v));
+        assert!(!near.is_empty() && wide < 60.0, "{tip:?}: {wide}");
+    }
+}
+
+#[test]
+fn a_layer_of_sound_can_be_set_as_a_whole() {
+    let mut noises = Sound::new(2.0);
+    noises.slap(0.5, 0.5, 0.0);
+    let mut s = Sound::new(2.0);
+    s.lay(&noises, 0.5);
+    let (a, b) = (loud(&noises.wave[0], 0.4, 0.8), loud(&s.wave[0], 0.4, 0.8));
+    assert!((a / b - 2.0).abs() < 0.01, "{a} {b}");
+}
+#[test]
+fn nobody_sees_through_a_cut() {
+    // one sits still in both shots, the other did something quite different before the cut and does so after it
+    let who = Person { scarf: Some(Mat::new("#d04030")), ..Person::new() };
+    let pet = Person::beast(Beast::dog(), "#b88850");
+    let still = |t: f32| Pose::stand(p(200.0, 380.0), 0.4, 0.3 + 0.1 * t);
+    let wild = |t: f32| if (1.0..2.0).contains(&t) { still(t) } else { Pose::run(p(200.0 + 90.0 * t, 380.0), 0.4, -1.3, 300.0 * t) };
+    let (lies, runs) = (|t: f32| Paws::lie(p(400.0, 380.0), 0.3, 1.3 + 0.1 * t), |t: f32| Paws::gallop(p(400.0, 300.0), 0.3, -1.3, 900.0 * t));
+    let one = |t: f32, shot: bool, cut: bool| {
+        let mut a = Art::new(600, 400, 1.0);
+        if shot {
+            a.shot = (1.0, 2.0);
+        }
+        who.draw(&mut a, t, |t| if cut { wild(t) } else { still(t.clamp(1.0, 1.999)) });
+        pet.draw_four(&mut a, t, |t| if cut && !(1.0..2.0).contains(&t) { runs(t) } else { lies(t.clamp(1.0, 1.999)) });
+        a
+    };
+    for t in [1.0, 1.01, 1.99] {
+        assert!(worst(&one(t, true, true), &one(t, false, false)) < 0.02, "at {t} the other side of the cut shows");
+    }
+    assert!(worst(&one(1.01, false, true), &one(1.01, false, false)) > 0.1, "the test sees nothing");
+}
+#[test]
+fn a_cup_comes_to_the_lips() {
+    let all = [Person::new(), Person::beast(Beast::fox(), "#d8703c"), Person { head: 1.6, trunk: 0.62, tall: 0.36, arm: 1.6, ..Person::beast(Beast::mouse(), "#c89058") }, Person::robot("#a9bccb", "#7af4dc")];
+    for who in &all {
+        for yaw in [-1.4, -0.7, 0.0, 0.5, 1.3] {
+            let mut q = Pose::stand(p(500.0, 900.0), 0.8, yaw);
+            let cup = who.sip(&mut q, 0, p(520.0, 500.0), 0.8, 1.0);
+            let (rim, lips) = (cup.go(p(-40.0 * (yaw + q.head[0]).sin(), 0.0)), who.mouth_at(&q));
+            assert!((rim[0] - lips[0]).hypot(rim[1] - lips[1]) < 2.0, "{yaw}: {rim:?} {lips:?}");
+            let (hand, side) = (who.hand(&q, 0), cup.go(p(0.0, 56.0)));
+            assert!((hand[0] - side[0]).hypot(hand[1] - side[1]) < 45.0, "{yaw}: the hand is {hand:?} and not at {side:?}");
+        }
+    }
+}
+#[test]
+fn a_hand_closes_across_the_handle() {
+    let small = Person { head: 1.6, trunk: 0.62, tall: 0.36, arm: 1.6, ..Person::beast(Beast::mouse(), "#c89058") };
+    for who in [Person::new(), small] {
+        for yaw in [-1.2, -0.5, 0.0, 0.6, 1.2f32] {
+            let q = Pose::stand(p(500.0, 900.0), 0.8, yaw);
+            let hips = who.hips(&q);
+            let at = p(hips[0] + 170.0, hips[1] - 160.0 * who.trunk);
+            for along in [0.0, 0.7, 1.57, 2.2] {
+                let mut q = q;
+                who.grab(&mut q, 1, at, along, 20.0);
+                let hand = who.hand(&q, 1);
+                assert!((hand[0] - at[0]).hypot(hand[1] - at[1]) < 12.0, "yaw {yaw}, handle {along}: the hand is {hand:?} and not at {at:?}");
+            }
+        }
+    }
+}
+/// What is on the other side of a body has no points: nothing of it is painted, and nothing falls over.
+#[test]
+fn an_empty_shape_paints_nothing() {
+    let none = Shape { pts: vec![], closed: true };
+    for name in LOOKS {
+        let mut a = Art::styled(look(name), 60, 60, 1.0);
+        let old = a.px.clone();
+        let m = Mat::new("#d04030");
+        a.obj(&none, &m, 3.0);
+        a.bent(&none, &m, 3.0);
+        a.contour(&none, &m, 3.0);
+        a.tone(&none, [1.0; 3], 1.0);
+        a.soft(&none, [1.0; 3], 1.0, 4.0);
+        a.pen(&none, 3.0, [1.0; 3]);
+        a.brush(&none, &Brush::of([1.0; 3], 5.0));
+        a.clip(&none, |a| a.fill(&board(0.0, 0.0, 60.0, 60.0, 0.0, 1), |_| ([1.0; 3], 1.0)));
+        assert!(a.px == old, "{name}");
+    }
+}
+/// A badge on the chest is in the middle of it from the front, goes round with the body, and is gone from behind.
+#[test]
+fn a_badge_stays_on_the_chest() {
+    for who in [Person::new(), Person { build: 1.5, muscle: 1.0, wear: Wear::Tee, ..Person::new() }, Person { trunk: 0.6, tall: 0.4, ..Person::robot("#a8b4c4", "#6af0e0") }] {
+        let at = |yaw: f32| {
+            let q = Pose::stand(p(500.0, 900.0), 0.8, yaw);
+            (who.around_body(&q, 0.0, 0.7), who.hips(&q), who.patch(&q, &[(-0.3, 0.6), (0.3, 0.6), (0.3, 0.8), (-0.3, 0.8)]))
+        };
+        let ((q, z), hips, s) = at(0.0);
+        assert!((q[0] - hips[0]).abs() < 20.0 && q[1] < hips[1] && z > 0.99, "{q:?} {z} {hips:?}");
+        let b = s.bounds();
+        assert!(b[0] < q[0] && b[2] > q[0] && b[1] < q[1] && b[3] > q[1], "the patch lies round the badge");
+        let ((r, _), hips, _) = at(1.0);
+        assert!(r[0] > hips[0] + 20.0, "turned to the right it is at the right");
+        let ((_, z), _, s) = at(2.9);
+        assert!(z < -0.8 && s.pts.is_empty(), "from behind it is gone");
+    }
+}

@@ -1,0 +1,19 @@
+[package]
+name = "dedraw"
+version = "0.1.0"
+edition = "2021"
+description = "Paints animated pictures: real light on drawn shapes, bristle brushes, ink lines. No dependencies, video goes to ffmpeg."
+license = "MIT"
+
+[profile.release]
+opt-level = 3
+debug = false
+codegen-units = 16
+incremental = true
+
+[lints.clippy]
+needless_range_loop = "allow"
+too_many_arguments = "allow"
+# what these two ask for exists only in newer versions of Rust than many people have
+chunks_exact_to_as_chunks = "allow"
+manual_is_multiple_of = "allow"

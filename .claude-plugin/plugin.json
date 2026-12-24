@@ -1,0 +1,11 @@
+{
+  "name": "dedraw",
+  "version": "0.1.0",
+  "description": "Draws cartoons and animated videos in code: characters who act, light, music, twelve styles. One sentence in, MP4 out. No API keys, no video model.",
+  "author": { "name": "itsdep", "url": "https://github.com/itsdep" },
+  "homepage": "https://github.com/itsdep/dedraw",
+  "repository": "https://github.com/itsdep/dedraw",
+  "license": "MIT",
+  "keywords": ["cartoon", "animation", "2d-animation", "drawing", "explainer", "motion-graphics", "mp4", "rust"],
+  "skills": ["./"]
+}

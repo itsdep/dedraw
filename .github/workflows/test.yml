@@ -1,0 +1,46 @@
+name: dedraw
+on:
+  push:
+    paths: ["engine/**"]
+  workflow_dispatch: # by hand: also Windows and macOS
+    inputs:
+      os:
+        description: Where to run
+        default: '["ubuntu-latest","windows-latest","macos-latest"]'
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.os || '["ubuntu-latest"]') }}
+        # the long tests (steady) are dealt out to five machines, everything else is the part "rest"
+        part: [rest, 0, 1, 2, 3, 4]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: ffmpeg
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Linux) sudo apt-get update -q && sudo apt-get install -yq ffmpeg fonts-dejavu-core ;;
+            macOS) brew install ffmpeg ;;
+            Windows) choco install ffmpeg -y --no-progress ;;
+          esac
+      - name: tests
+        shell: bash
+        working-directory: engine
+        run: bash tests/part.sh ${{ matrix.part }}
+      - name: doctor and one frame
+        if: matrix.part == 'rest'
+        shell: bash
+        working-directory: engine
+        run: |
+          cargo run --release -- doctor
+          cargo run --release --example leaf -- frame 5.5 leaf.png 0.5
+      - uses: actions/upload-artifact@v4
+        if: matrix.part == 'rest'
+        with:
+          name: frame-${{ matrix.os }}
+          path: engine/leaf.png
+          retention-days: 3
