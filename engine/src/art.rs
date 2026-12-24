@@ -427,6 +427,24 @@ impl Art {
             self.clips.pop();
         }
     }
+    /// `f` colours a cloth that is painted already and whose own colour is `base`: what it paints within `s` keeps the light and shade that lie there.
+    #[track_caller]
+    pub fn dye(&mut self, s: &Shape, base: C, f: impl FnOnce(&mut Art)) {
+        if self.gates.dry || s.pts.is_empty() {
+            return self.clip(s, f);
+        }
+        let old = self.before(self.part_of(s.bounds(), 2.0));
+        self.clip(s, f);
+        let [x0, y0, x1, _] = old.part;
+        let flat = grey(self.style.mix(base)).max(0.04);
+        for (i, o) in old.px.iter().enumerate() {
+            let q = &mut self.px[(y0 + i / (x1 - x0)) * self.w + x0 + i % (x1 - x0)];
+            if q != o {
+                let k = (grey(*o) / flat).clamp(0.25, 1.35);
+                *q = q.map(|v| v * k);
+            }
+        }
+    }
     /// Everything inside `f` stays out of the shape.
     #[track_caller]
     pub fn outside(&mut self, s: &Shape, f: impl FnOnce(&mut Art)) {
@@ -1196,6 +1214,39 @@ impl Art {
     pub fn obj(&mut self, s: &Shape, m: &Mat, width: f32) {
         self.paint(s, m);
         self.outline(s, width, m.base);
+    }
+    /// An arm, a leg, a wing, a neck or a tail that grows out of the body it lies on: no line, no seam and no rounded end where it begins,
+    /// and the shadow that parts it from the body gets stronger on the way. `way` runs from the joint, which lies inside `body`, to the free
+    /// end, `wide` is its width at a share of the way. The body is painted already, with the same `m`: a sleeve on its coat, an arm on bare
+    /// skin, a wing on feathers. Gives back the shape, for a cuff or a pattern.
+    #[track_caller]
+    pub fn grow(&mut self, body: &Shape, way: &Shape, wide: impl Fn(f32) -> f32, m: &Mat, width: f32) -> Shape {
+        const END: f32 = 0.35;
+        let long: f32 = way.pts.windows(2).map(|v| dist(v[0], v[1])).sum::<f32>().max(1e-3);
+        let thick = wide(0.0).max(wide(0.2));
+        // from here on it is a thing of its own
+        let root = (0.8 * thick / long).clamp(0.05, 0.6);
+        let all = limb(way, &wide, 1.0, END);
+        let free = limb(&way.part(root * 0.6, 1.0), |u| wide(lerp(root * 0.6, 1.0, u)), 0.0, END);
+        // without the cut at its beginning
+        let edge = Shape { pts: free.pts[..free.pts.len() - 11].to_vec(), closed: false };
+        let bare = self.style.line <= 0.0;
+        let far = limb(&way.part(root, 1.0), |u| wide(lerp(root, 1.0, u)), 0.4, END);
+        self.clip(body, |a| {
+            let d = thick * if bare { 0.12 } else { 0.07 };
+            a.soft(&far.mv(d * 0.4, d), if bare { mixc(m.deep, [0.05, 0.03, 0.1], 0.5) } else { m.deep }, if bare { 0.95 } else { 0.5 }, thick * 0.09);
+            a.outline(&edge, width * 1.9, m.base);
+        });
+        self.outside(body, |a| {
+            if a.style.shade == Shade::Paper {
+                a.soft(&all.mv(4.0, 9.0), hex("#0c0618"), 0.85, 6.0);
+            }
+            a.outline(&all, width * 1.9, m.base)
+        });
+        // one relief with the body covers the edge of the body under it, its own comes in on the way
+        self.clip(&all, |a| a.form(&[body, &all], m, None));
+        self.form(&[&all], m, Some((way.at(0.0), way.at(root))));
+        all
     }
 
     /// Out-of-focus copy, for far sets and for things right in front of the lens.

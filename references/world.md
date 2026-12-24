@@ -45,7 +45,7 @@ static WORLD: OnceLock<World> = OnceLock::new();
 | `world.add(solid, at, size, heading)` | one more thing in it, before the first `show`. Then `world.lit(1.0)` makes it a lamp, `world.drive(700.0)` lets it move along x |
 | `world.span` | outdoors a place goes on for ever along x and repeats after `span` = 14400. What you add stands there again too |
 
-**Where things are.** The hero walks along x at z = 0, on the path or the pavement. Room: 2400 to each side, back wall at -1500. Office: 3200, -1700. Trees and houses stand behind z = -700, small things also in front. The street lies between z = -1500 and -450. Put what the story needs between z = -600 and 300.
+**Where things are.** The hero walks along x at z = 0, on the path or the pavement. Room: 2400 to each side, back wall at -1500. Office: 3200, -1700. Trees and houses stand behind z = -700, small things also in front. The road of the street lies between z = -1800 and -450: what drives keeps all its wheels inside, a car at a size of 0.6 with its middle at -820 or -1450. Put what the story needs between z = -600 and 300.
 
 **A place becomes yours** by what only this story has: the stand of the grandfather in the street, a tent in the mountains, the wrong picture on the wall. One such thing in the middle of the frame does more than another season. Two places in one film differ in hour or season as well, else they look like one.
 

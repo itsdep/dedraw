@@ -111,7 +111,7 @@ pub(super) struct Arm {
     /// the lower sleeve and its cuff
     pub rest: Vec<Piece>,
     /// the naked arm under short sleeves, above and below the elbow
-    flesh: Option<[Piece; 2]>,
+    pub flesh: Option<[Piece; 2]>,
     /// what is seen of the lower arm when a long sleeve opens towards us
     bare: Piece,
     /// how much the elbow is bent in the picture
@@ -262,7 +262,14 @@ impl Person {
         }
         a.lines = 902_000 + i as i32 * 500;
         let m = top.round(30.0).seed(i as i32 + 3);
-        a.contour(&if whole { v.upper.shape.clone() } else { v.upper.from(0.8) }, &m, w * 1.9);
+        if matches!(grown, Grown::Over(_)) && a.style.line > 0.0 {
+            // on a broad trunk one sees where the thick line begins: it has to swell
+            for x in [-1.0, 1.0] {
+                v.upper.edge(a, x, 0.3, 1.0, w * 1.9);
+            }
+        } else {
+            a.contour(&if whole { v.upper.shape.clone() } else { v.upper.from(0.8) }, &m, w * 1.9);
+        }
         for q in &v.rest {
             a.contour(&q.shape, &m, w * 1.9);
         }
@@ -286,6 +293,23 @@ impl Person {
                 a.pen(&line(&[v.upper.across(0.36, -1.0), v.upper.across(0.39, 0.0), v.upper.across(0.36, 1.0)]), w * 0.7, s.deep)
             });
         }
+        // the pattern of the cloth begins at the seam of the shoulder: before it the sleeve grows out of the trunk
+        let set = self.under(v, grown).map_or(0.0, |(_, k)| k);
+        let print = |a: &mut Art, q: &Piece, from: f32, before: f32| {
+            let Some(f) = self.pattern else { return };
+            let edge = if from > 0.0 { q.from(from) } else { q.shape.clone() };
+            a.clip(&edge, |a| a.clip(&q.shape, |a| a.form(&all, &m, None)));
+            let long = q.long().max(1.0);
+            let place = |u: f32, x: f32| on_limb(&q.line, long, u - before / long, q.wide(u.clamp(0.0, 1.0)) * x);
+            a.clip(&q.shape, |a| self.printed(a, f, &edge, top, Cloth::new(Part::Sleeve, 0.0, [long, 2.0 * q.r[4], 0.0], &place)));
+            if from > 0.0 {
+                let seam = [-1.0f32, -0.5, 0.0, 0.5, 1.0].map(|x| q.across(from - 0.05 * (1.0 - x * x), x));
+                a.fade(1.0 - set, |a| a.clip(&q.shape, |a| a.pen(&line(&seam), w * 0.6, top.deep)));
+            }
+        };
+        let root = if whole { 0.0 } else { 0.17 };
+        self.shoulder_print(a, v, top, grown);
+        let print_low = |a: &mut Art| v.rest.iter().take(1).for_each(|q| print(a, q, 0.0, 0.0));
         // edges; on the inside of the elbow the line of the one stops where the other begins
         let gap = (v.bend * 0.5).tan().min(1.3);
         let short = |q: &Piece, r: f32| (r * gap / q.long().max(1.0)).min(1.0);
@@ -303,6 +327,7 @@ impl Person {
             }
         };
         if v.front {
+            print(a, &v.upper, root, 0.0);
             upper_edge(a);
             if v.bend > 0.3 {
                 // the shadow of the lower arm on the upper one, then the lower arm itself, grown out of the elbow
@@ -313,12 +338,15 @@ impl Person {
                 }
                 a.form(&over, &m, Some((low.line.at(0.0), low.line.at(0.4))));
             }
+            print_low(a);
             lower_edge(a);
         } else {
+            print_low(a);
             lower_edge(a);
             if v.bend > 0.3 {
                 a.clip(&v.upper.from(0.76), |a| a.form(&all, &m, None));
             }
+            print(a, &v.upper, root, 0.0);
             upper_edge(a);
         }
         self.folds(a, v, top);
@@ -366,14 +394,36 @@ impl Person {
         let way = Some((at.go(p(50.0, 0.0)), at.go(p(4.0, 0.0))));
         a.clip(&board(-60.0, -80.0, 112.0, 160.0, 0.0, 1).aff(at), |a| a.clip(palm, |a| a.form(&[wrist, palm], own, way)));
     }
-    fn under_arm(&self, a: &mut Art, v: &Arm, top: &Mat, grown: Grown) {
-        let (trunk, k) = match grown {
-            Grown::Over(trunk) => (trunk, 1.0),
+    /// The body under an arm that grows out of it, and how much of it the arm covers with its own cloth.
+    fn under<'a>(&self, v: &Arm, grown: Grown<'a>) -> Option<(&'a Shape, f32)> {
+        match grown {
+            Grown::Over(trunk) => Some((trunk, 1.0)),
             // short in the picture, it has no room to grow out of the body softly
             // nor may the cloth beside a naked shoulder shine through it
-            Grown::On(trunk) => (trunk, if self.wear == Wear::Tank { 1.0 } else { smooth(0.2, 0.4, v.upper.to_us.abs()) }),
-            Grown::Free => return,
-        };
+            Grown::On(trunk) => Some((trunk, if self.wear == Wear::Tank { 1.0 } else { smooth(0.2, 0.4, v.upper.to_us.abs()) })),
+            Grown::Free => None,
+        }
+    }
+    /// The pattern on the shoulder of an arm that covers the body there: a sleeve that is set in, with its seam.
+    fn shoulder_print(&self, a: &mut Art, v: &Arm, top: &Mat, grown: Grown) {
+        let (Some(f), Some((_, k))) = (self.pattern, self.under(v, grown)) else { return };
+        let q = &v.upper;
+        let (long, r) = (q.long().max(1.0), q.wide(0.0));
+        let place = |u: f32, x: f32| on_limb(&q.line, long, u, q.wide(u.clamp(0.0, 1.0)) * x);
+        let (c, d) = (q.line.at(0.0), q.dir());
+        let seam: Vec<P> = (-4..=4)
+            .map(|i| {
+                let (sin, cos) = (i as f32 / 4.0 * PI / 2.0).sin_cos();
+                p(c[0] - d[0] * cos * r - d[1] * sin * r, c[1] - d[1] * cos * r + d[0] * sin * r)
+            })
+            .collect();
+        a.fade(k, |a| {
+            self.printed(a, f, &q.shape, top, Cloth::new(Part::Sleeve, 0.0, [long, 2.0 * q.r[4], 0.0], &place));
+            a.clip(&q.shape, |a| a.pen(&line(&seam), self.line * 0.9, top.deep));
+        });
+    }
+    fn under_arm(&self, a: &mut Art, v: &Arm, top: &Mat, grown: Grown) {
+        let Some((trunk, k)) = self.under(v, grown) else { return };
         a.fade(k, |a| a.clip(&v.upper.shape, |a| a.form(&[trunk, &v.upper.shape], &top.round(46.0), None)));
     }
 
@@ -554,6 +604,18 @@ impl Person {
         a.contour(&if whole { v.upper.shape.clone() } else { v.upper.from(0.7) }, &m, w * 1.9);
         self.under_arm(a, v, top, grown);
         a.form(&[&v.upper.shape], &m, if whole { None } else { Some((v.upper.line.at(0.1), v.upper.line.at(0.7))) });
+        if let Some(f) = self.pattern {
+            let q = &v.upper;
+            self.shoulder_print(a, v, top, grown);
+            let edge = if whole { q.shape.clone() } else { q.from(0.2) };
+            a.clip(&edge, |a| a.clip(&q.shape, |a| a.form(&[&q.shape], &m, None)));
+            let place = |u: f32, x: f32| on_limb(&q.line, q.long().max(1.0), u, q.wide(u.clamp(0.0, 1.0)) * x);
+            a.clip(&q.shape, |a| self.printed(a, f, &edge, top, Cloth::new(Part::Sleeve, 0.0, [q.long().max(1.0), 2.0 * q.r[4], 0.0], &place)));
+            if !whole {
+                let seam = [-1.0f32, -0.5, 0.0, 0.5, 1.0].map(|x| q.across(0.2 - 0.06 * (1.0 - x * x), x));
+                a.fade(1.0 - self.under(v, grown).map_or(0.0, |(_, k)| k), |a| a.clip(&q.shape, |a| a.pen(&line(&seam), w * 0.6, top.deep)));
+            }
+        }
         for x in [-1.0, 1.0] {
             v.upper.edge(a, x, 0.4, 1.0, w * 0.95);
         }

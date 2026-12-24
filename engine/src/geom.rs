@@ -346,30 +346,55 @@ pub(crate) fn along(q: &[P]) -> Vec<f32> {
 }
 /// The two sides of a tube as open lines, to draw only a part of its edge.
 pub fn sides(l: &Shape, w: impl Fn(f32) -> f32) -> [Shape; 2] {
-    let (n, at) = (l.pts.len(), along(&l.pts));
-    let half = |i: usize| w(at[i]) / 2.0;
-    [1.0f32, -1.0].map(|k| {
-        let mut pts: Vec<P> = (0..n)
-            .map(|i| {
-                let (s, e) = (l.pts[i.saturating_sub(1)], l.pts[(i + 1).min(n - 1)]);
-                let (r, d) = (half(i) * k, dist(s, e).max(1e-3));
-                [l.pts[i][0] - (e[1] - s[1]) / d * r, l.pts[i][1] + (e[0] - s[0]) / d * r]
-            })
-            .collect();
-        uncross(&mut pts, &l.pts, half);
-        Shape { pts, closed: false }
-    })
+    let at = along(&l.pts);
+    [1.0f32, -1.0].map(|k| Shape { pts: side(&l.pts, |i| w(at[i]) / 2.0, k), closed: false })
+}
+/// Which way the line runs at its point `i`: from the one before to the one after.
+fn runs(q: &[P], i: usize) -> f32 {
+    let (s, e) = (q[i.saturating_sub(1)], q[(i + 1).min(q.len() - 1)]);
+    (e[1] - s[1]).atan2(e[0] - s[0])
+}
+/// One edge of a tube, `k` is 1 or -1. Round a sharp bend the outer edge goes in an arc: with one point there the elbow would be cut off.
+/// The inner edge has its corner where its two straight lines meet, if they are long enough to meet.
+fn side(q: &[P], r: impl Fn(usize) -> f32, k: f32) -> Vec<P> {
+    let n = q.len();
+    let edge = |i: usize, way: f32, r: f32| [q[i][0] - way.sin() * r * k, q[i][1] + way.cos() * r * k];
+    // the way in and how far it turns, only at sharp bends
+    let bend = |i: usize| {
+        let short = if i > 0 && i + 1 < n { dist(q[i - 1], q[i]).min(dist(q[i], q[i + 1])) } else { 0.0 };
+        if short < 1e-3 {
+            return None;
+        }
+        let (from, to) = (runs(&q[i - 1..=i], 0), runs(&q[i..=i + 1], 0));
+        let turn = (to - from + PI).rem_euclid(2.0 * PI) - PI;
+        (turn.abs() > 0.2).then_some((from, turn, short))
+    };
+    let v: Vec<P> = (0..n)
+        .map(|i| match bend(i) {
+            Some((from, turn, short)) if turn * k > 0.0 && r(i) * (turn / 2.0).tan().abs() < short => edge(i, from + turn / 2.0, r(i) / (turn / 2.0).cos()),
+            _ => edge(i, runs(q, i), r(i)),
+        })
+        .collect();
+    let keep = uncross(&v, q, &r);
+    let mut out = Vec::with_capacity(n);
+    for i in (0..n).filter(|i| keep[*i]) {
+        match bend(i) {
+            Some((from, turn, _)) if turn * k < 0.0 => {
+                let steps = (turn.abs() / 0.15).ceil();
+                out.extend((0..=steps as usize).map(|j| edge(i, from + turn * j as f32 / steps, r(i))));
+            }
+            _ => out.push(v[i]),
+        }
+    }
+    out
 }
 /// On the inside of a sharp bend the edge of a tube runs backwards and ties a loop, which would cut a hole into the shape.
-/// Take the loop out: what is left are the two edges as far as the place where they cross.
-fn uncross(v: &mut Vec<P>, q: &[P], r: impl Fn(usize) -> f32) {
+/// Take the loop out: what is left are the two edges as far as the place where they cross. The answer says which points stay.
+fn uncross(v: &[P], q: &[P], r: impl Fn(usize) -> f32) -> Vec<bool> {
     let n = q.len();
-    let back = |v: &[P], i: usize| (v[i][0] - v[i - 1][0]) * (q[i][0] - q[i - 1][0]) + (v[i][1] - v[i - 1][1]) * (q[i][1] - q[i - 1][1]) < 0.0;
-    if !(1..n).any(|i| back(v, i)) {
-        return;
-    }
-    let inside = |e: P, mut all: std::ops::Range<usize>| all.any(|j| dist(e, q[j]) < r(j) * 0.998);
     let mut keep = vec![true; n];
+    let back = |v: &[P], i: usize| (v[i][0] - v[i - 1][0]) * (q[i][0] - q[i - 1][0]) + (v[i][1] - v[i - 1][1]) * (q[i][1] - q[i - 1][1]) < 0.0;
+    let inside = |e: P, mut all: std::ops::Range<usize>| all.any(|j| dist(e, q[j]) < r(j) * 0.998);
     let mut i = 1;
     while i < n {
         if !back(v, i) {
@@ -393,30 +418,16 @@ fn uncross(v: &mut Vec<P>, q: &[P], r: impl Fn(usize) -> f32) {
         }
         i = to + 1;
     }
-    let mut k = keep.iter();
-    v.retain(|_| *k.next().unwrap());
+    keep
 }
 /// A tube whose ends bulge as much as you say: 1 is round, 0 cut straight, 0.2 a sleeve or a trouser leg.
 pub fn limb(l: &Shape, w: impl Fn(f32) -> f32, start: f32, end: f32) -> Shape {
     let q = &l.pts;
     let (n, at) = (q.len(), along(q));
-    let (mut a, mut b) = (vec![], vec![]);
-    let dir = |i: usize| {
-        let (s, e) = (q[i.saturating_sub(1)], q[(i + 1).min(n - 1)]);
-        (e[1] - s[1]).atan2(e[0] - s[0])
-    };
-    for i in 0..n {
-        let r = w(at[i]) / 2.0;
-        let (s, c) = dir(i).sin_cos();
-        a.push([q[i][0] - s * r, q[i][1] + c * r]);
-        b.push([q[i][0] + s * r, q[i][1] - c * r]);
-    }
-    let r = |i: usize| w(at[i]) / 2.0;
-    uncross(&mut a, q, r);
-    uncross(&mut b, q, r);
+    let [mut out, mut b] = [1.0, -1.0].map(|k| side(q, |i| w(at[i]) / 2.0, k));
     let cap = |i: usize, from: f32, bulge: f32| -> Vec<P> {
         let r = w(at[i]) / 2.0;
-        let (s, c) = dir(i).sin_cos();
+        let (s, c) = runs(q, i).sin_cos();
         (1..12)
             .map(|k| {
                 let t = from - k as f32 / 12.0 * PI;
@@ -425,12 +436,52 @@ pub fn limb(l: &Shape, w: impl Fn(f32) -> f32, start: f32, end: f32) -> Shape {
             })
             .collect()
     };
-    let mut out = a;
     out.extend(cap(n - 1, PI / 2.0, end));
     b.reverse();
     out.extend(b);
     out.extend(cap(0, -PI / 2.0, start));
     Shape { pts: out, closed: true }
+}
+/// A limb is all that lies within half its width of its line, however far it folds: no corner cut off, no hole, nothing sticking out.
+#[test]
+fn a_folded_limb_has_a_round_elbow() {
+    let within = |s: &Shape, q: P| {
+        let n = s.pts.len();
+        (0..n).map(|i| (s.pts[i], s.pts[(i + 1) % n])).fold(0, |w, (a, b)| {
+            let left = (b[0] - a[0]) * (q[1] - a[1]) - (q[0] - a[0]) * (b[1] - a[1]);
+            w + (a[1] <= q[1] && b[1] > q[1] && left > 0.0) as i32 - (a[1] > q[1] && b[1] <= q[1] && left < 0.0) as i32
+        }) != 0
+    };
+    let mut bad = vec![];
+    for fold in (0..=175).step_by(5) {
+        for (kind, thick) in [(0, 80.0), (1, 80.0), (2, 80.0), (0, 30.0), (1, 30.0), (2, 30.0)] {
+            let (s, c) = (fold as f32).to_radians().sin_cos();
+            let (from, elbow, to) = (p(-150.0, 0.0), p(0.0, 0.0), p(130.0 * c, 130.0 * s));
+            let way = match kind {
+                0 => Shape { pts: vec![from, elbow, to], closed: false },
+                1 => line(&[from, elbow, to]),
+                _ => line(&(0..=12).map(|i| i as f32 / 12.0).map(|u| mix2(mix2(from, elbow, u), mix2(elbow, to, u), u)).collect::<Vec<_>>()),
+            };
+            let body = tube(&way, |_| thick);
+            let far = |q: P| {
+                let d = |a: P, b: P| {
+                    let k = clamp01(((q[0] - a[0]) * (b[0] - a[0]) + (q[1] - a[1]) * (b[1] - a[1])) / dist(a, b).powi(2).max(1e-6));
+                    dist(q, mix2(a, b, k))
+                };
+                way.pts.windows(2).map(|v| d(v[0], v[1])).fold(1e9, f32::min)
+            };
+            let (mut hole, mut over) = (0f32, 0f32);
+            for i in 0..9000 {
+                let q = p(-200.0 + 4.0 * (i % 100) as f32 + 0.37, -180.0 + 4.0 * (i / 100) as f32 + 0.21);
+                let d = far(q) - thick / 2.0;
+                if within(&body, q) { over = over.max(d) } else { hole = hole.max(-d) }
+            }
+            if hole > thick * 0.04 || over > thick * 0.04 {
+                bad.push(format!("fold {fold} way {kind} thick {thick}: missing {hole:.1}, too much {over:.1}"));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} of 216:\n{}", bad.len(), bad.join("\n"));
 }
 impl Shape {
     pub fn map(&self, f: impl Fn(P) -> P) -> Shape {

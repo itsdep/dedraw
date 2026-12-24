@@ -467,10 +467,6 @@ fn look_at(t: f32) -> (Look, f32) {
         ("neon", "neon"),
         ("pixel", "pixel"),
         ("cartoon", "cartoon"),
-        ("бумаг", "papercut"),
-        ("мелом", "chalk"),
-        ("неон", "neon"),
-        ("пиксел", "pixel"),
     ];
     let (mut is, mut since, mut over) = (now(), -9.0, false);
     for (from, _, word) in talk().text.iter().take_while(|w| w.0 + START <= t) {

@@ -31,16 +31,16 @@ Draw forms as `blob` through 6-12 points, not as circles and rectangles. Order: 
 
 ## Characters
 
-Design one for this film: who is it, what do they want, which basic shape (pear, brick, noodle), what makes the black silhouette recognisable. Do not reproduce characters from existing shows.
+Design one for this film: who is it, what do they want, which basic shape (pear, brick, noodle), what makes the black silhouette recognisable.
 
-**Who stands and walks upright comes from the engine**, human or not: people, animals, robots, talking teapots, see `people.md`. Has it a head and two arms, take it from there and paint the difference on it. What goes on four legs, flies or swims, and heroes with a silhouette of their own you draw like this (`ramen.rs` is the model):
+**Humans come from the engine**, and so do animals that are humans in a mask, see `people.md`. **Whoever has a shape of its own you draw**, on the bones of the engine so that it moves and speaks: `bodies.md`. For all you draw:
 
 - Heads large, features low and close together: friendly. Eyes with a highlight, both looking at the same point.
-- Paws are mittens with a thumb, or four short fingers. Draw them large, holding something. The thing goes between the fingers and the thumb. If a creature needs a real hand, take one of the engine's: `CUP.draw(a, &skin, 3.0, false)` inside `a.with(Aff::at(wrist, angle, size, size), ...)`.
-- An arm grows out of a shoulder, not out of the cheek; it is thicker there and the joint is hidden under the body's outline. Sleeves are wider than arms and have folds at the elbow.
+- Paws are mittens with a thumb, or four short fingers. Draw them large, holding something. The thing goes between the fingers and the thumb. If a creature needs a real hand, take one of the engine's: `b.hand` in `bodies.md`, or `CUP.draw(a, &skin, 3.0, false)` inside `a.with(Aff::at(wrist, angle, size, size), ...)`.
+- An arm grows out of a shoulder, not out of the cheek and not from under a beard; it is thicker there. A limb that lies on its body is painted with `a.grow`, one behind it before the body. A tube with a round end on top of a coat is the fault that critics name most often: on a trunk of your own take the ready arm, `b.sleeve` in `bodies.md`. Sleeves are wider than arms and have folds at the elbow.
 - In a close-up it is the same hand as in the wide shot: colour, cuff, thickness, and the side it comes from.
 
-**Each pose is a new drawing.** Write all lines of the body again: when the weight moves, the back bends, the shoulder rises, the head tilts. Then use the same line numbers so that `Reel` can go from one to the other.
+**Each pose is a new drawing.** On bones the outline follows from them in every frame. Without them write all lines of the body again: when the weight moves, the back bends, the shoulder rises, the head tilts. Then use the same line numbers so that `Reel` can go from one to the other (`ramen.rs` is the model).
 
 | Feeling | Draw |
 |---|---|
@@ -85,7 +85,7 @@ Open their picture and write down five or six things that make it that character
 ffmpeg -nostdin -y -i hero.png -vf "scale=1000:-1,drawgrid=w=100:h=100:t=1:c=red@0.6" -frames:v 1 ruler.png
 ```
 
-Draw it with `blob` and `line` in the same coordinates, lay your frame beside the original, correct, and only then draw other poses. Crop the head at double size and do it again: likeness sits in the eyes. Only characters the user owns or may use. Their picture stays in their project.
+Draw it with `blob` and `line` in the same coordinates, lay your frame beside the original, correct, and only then draw other poses. Crop the head at double size and do it again: likeness sits in the eyes. Their picture stays in their project.
 
 ## When something is wrong
 

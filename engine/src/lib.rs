@@ -10,6 +10,8 @@ macro_rules! say {
 pub mod art;
 mod bands;
 pub use bands::proposals;
+mod cards;
+pub use cards::styles_for;
 pub mod cast;
 pub mod critic;
 mod effects;
@@ -30,6 +32,9 @@ pub mod talk;
 pub mod text;
 pub mod things;
 pub mod throat;
+mod tool;
+#[doc(hidden)]
+pub use tool::{ffmpeg_missing, tool};
 pub use art::*;
 pub use cast::cast;
 pub use critic::*;

@@ -121,6 +121,9 @@ impl Person {
                 if small { Throat { pitch: t.pitch * 1.3, size: t.size * 0.85, ..t } } else { t }
             }
             Kind::Thing(_) => Throat { pitch: 260.0, size: 0.7, nose: 0.35, metal: 0.25, ..Throat::child() },
+            // nobody can know how it sounds: large and low or small and high, and better chosen by name
+            Kind::Own(_) if self.head > 1.18 || self.trunk < 0.8 => Throat { pitch: 330.0, size: 0.66, nose: 0.25, ..Throat::child() },
+            Kind::Own(_) => Throat { pitch: 128.0, size: 1.05, rough: 0.35, ..Throat::man() },
             Kind::Human => {
                 let man = self.beard || self.moustache > 0.0 || self.stubble > 0.0 || self.muscle > 0.4 || self.jaw > 0.4;
                 let woman = !man && (self.lashes > 0.5 || self.lips.is_some() || self.wear == Wear::Dress || self.low == Low::Skirt);

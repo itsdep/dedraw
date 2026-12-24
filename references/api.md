@@ -79,6 +79,7 @@ a.obj(&shape, &Mat::new("#e8604a").round(46.0), 6.0);     // solid, lit, with ou
 | Call | For |
 |---|---|
 | `a.obj(&s, &m, width)` | a thing with an outline. The look may recolour or drop the outline |
+| `a.grow(&body, &way, wide, &m, width)` | an arm, leg, wing, neck or tail that lies on its body and grows out of it, without seam or sausage end. `way` is a `line` from the joint inside `body` to the free end, `wide` its width, `\|u\| lerp(60.0, 40.0, u)`. `body` is painted already, with the same `m` |
 | `a.form(&[&s1, &s2], &m, None)` | several shapes as one body without seams: clouds, a crown of leaves, a bent sleeve |
 | `a.paint(&s, &m)` / `a.contour(&s, &m, width)` | only the body / only the outline. Several shapes with one outline round all of them: first `contour` for each, then `form` for all |
 | `a.bent(&s, &m, width)` | a sharply bent tube, for elbows |
@@ -110,6 +111,7 @@ They run by the time you give them and nothing in them pops. The signs belong in
 | `a.sweat(t, k)`, `a.anger(t, k)`, `a.love(t, k)`, `a.sleep(t, k)` | drops that fly off; the mark at the temple, from `k` 0.7 on steam from the ears; hearts; Z Z Z |
 | `a.dizzy(t, k, behind)` | stars round the head: once with `true` before the figure, once with `false` after it |
 
+| `a.dye(&s, base, \|a\| ...)` | what you paint in it colours a cloth, a wall, a shell of the colour `base` that is painted already: light, folds and shadows stay. For the clothes of a person take `pattern`, `people.md` |
 | `a.says(&font, "Done! ✅", mid, tip, size, u, left)` | somebody says something: a bubble round `mid` that grows out of the speaker and fits its words. `tip` is near the mouth, not on the face; `u` the seconds since it came, `left` until it goes; `\n` begins a line. `"..."` thinks with three dots that hop, `✅` and `❌` at the end pop in as a button. Paint it after everything, only `finish` comes later |
 | `a.meant()` | this frame jumps on purpose (a flash, a blow, a collapse): `check` leaves out what jerks right here, so that the real faults are not lost among them. Never for a hand or a head |
 

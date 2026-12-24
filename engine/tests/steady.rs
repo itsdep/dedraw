@@ -181,6 +181,32 @@ fn nobody_has_an_eye_too_many() {
     }
 }
 
+/// A body drawn from the ground up on the bones: a stem for a trunk, leaves for arms, a bud for a head.
+fn sprout(a: &mut Art, b: &Body) {
+    let green = b.who.skin.round(24.0);
+    let limb = |a: &mut Art, v: [P; 3], wide: f32| a.obj(&tube(&line(&v), |u| lerp(wide, wide * 0.6, u)), &green, 6.0);
+    limb(a, b.leg[1 - b.near], 50.0);
+    for i in [1 - b.near, b.near] {
+        if b.behind[i] {
+            limb(a, b.arm[i], 40.0);
+            b.hand(a, i);
+        }
+    }
+    a.obj(&tube(&line(&[p(0.0, 20.0), b.trunk.go(p(0.0, -150.0)), b.neck, b.head.go(p(0.0, 0.0))]), |u| lerp(150.0, 90.0, u)), &green, 6.0);
+    limb(a, b.leg[b.near], 50.0);
+    a.with(b.head, |a| {
+        let end = p(20.0 + b.trail[0], -210.0 + b.trail[1]);
+        a.obj(&tube(&line(&[p(0.0, -80.0), p(4.0, -150.0), end]), |u| lerp(30.0, 12.0, u)), &green, 6.0);
+        a.obj(&oval(p(0.0, 0.0), 104.0, 100.0), &green.round(50.0), 6.0);
+    });
+    b.face(a);
+    for i in [1 - b.near, b.near] {
+        if !b.behind[i] {
+            limb(a, b.arm[i], 40.0);
+            b.hand(a, i);
+        }
+    }
+}
 fn bodies() -> Vec<(&'static str, Person)> {
     fn cup(a: &mut Art, _: f32) {
         a.obj(&card(-100.0, -400.0, 200.0, 400.0, 30.0), &Mat::new("#e8604a"), 5.0);
@@ -205,6 +231,7 @@ fn bodies() -> Vec<(&'static str, Person)> {
         ("hamster", Person { wear: Wear::Tee, low: Low::Shorts, arm: 1.8, trunk: 0.65, ..Person::beast(Beast::mouse(), "#e0a860") }),
         ("robot", Person::robot("#a8b4c4", "#6af0e0")),
         ("cup", Person::thing(Thing { paint: cup, face: [0.0, -250.0, 1.0], flat: false, arms: p(100.0, -180.0) })),
+        ("own", Person { skin: Mat::new("#8cc0a0"), ..Person::own(sprout) }),
     ])
 }
 /// All of a hero, who stands on the ground, and his joints.

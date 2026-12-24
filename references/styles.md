@@ -1,13 +1,20 @@
 # Styles
 
-A look decides how things are lit, outlined and printed. It does not decide what you draw. A film in clay needs fat forms, a film in chalk needs few of them.
+A style is first of all **how things are built**: how large a head is, what an eye is made of, whether an elbow exists, where the ground lies, whether anybody ever stands still. A **look** is only the last part of it: how the finished shapes are lit, outlined and printed. The same cat in twelve looks is twelve times the same cat.
+
+`dedraw style "THE REQUEST"` prints a card for the style that the request names, or three that suit its subject; `style list` names them all. A card is a direction. Fill it with this story and change what does not fit.
+
+**The test:** take away all colour and shading. Do the bare outlines of heroes and place still tell which style it is? If they would fit into any other film, draw the bodies again. The ready people of `people.md` have the proportions of the house style: other `head`, `tall`, `trunk`, `gaze`, `eyes`, `jaw` bring them a part of the way, and for everything further you paint the body yourself (`bodies.md`), humans as well.
 
 ## Which one
 
 - **The user names a style** ("like clay", "8-bit", "noir"): take the nearest look and change it until it is what they said.
 - **The user shows a reference**: look at it, answer the seven questions below from what you see, build that.
 - **The user names an artist, studio or channel**: take the traits (line, palette, rhythm), not their characters, logos or scenes, and say so in one sentence.
-- **Nothing about style**: choose from the subject. A lullaby is not a comic, a bank is not clay. Unsure between two: draw one key frame, run `looks`, show the picture.
+- **"In your style", "like the examples"**: `painted`, ink, brush and lamps.
+- **Nothing about style**: choose from the subject, with the three cards of `style`. A lullaby is not a comic, a bank is not clay.
+
+The looks, to be used as they are or as a beginning:
 
 | Look | What it is | Suits | Draw it so |
 |---|---|---|---|

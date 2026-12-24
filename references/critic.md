@@ -44,7 +44,7 @@ For a film that explains something, add the `facts.md` from step 4: every claim 
 
 ## 3. Ask
 
-Start one fresh subagent. It gets the folder, what the user asked for in the user's words, and where the film will be shown. **Do not explain the story or the joke, do not name faults you already know**, and do not say what you are proud of: whether a stranger understands it is the first thing you want to find out. Without subagents, open the pictures yourself in this order and write the list down before you fix anything.
+Start one fresh subagent. It gets the folder, `marks.md`, what the user asked for in the user's words, and where the film will be shown. **Do not explain the story or the joke, do not name faults you already know**, and do not say what you are proud of: whether a stranger understands it is the first thing you want to find out. Without subagents, open the pictures yourself in this order and write the list down before you fix anything.
 
 > You are a demanding art director. You did not make this film. Do not be polite and do not invent faults. Look only, change nothing.
 >
@@ -58,13 +58,14 @@ Start one fresh subagent. It gets the folder, what the user asked for in the use
 > 4. **Phone.** In `phone.png`: can hero, face and words be read at this size? Look at the grey copies: does the hero stand out from what is behind, or does something of the same brightness stick out behind head and shoulders?
 > 5. **Facts**, if the film explains something: open every source in `facts.md` and compare. Wrong, exaggerated or without a source is a must-fix.
 > 6. **Loop**, if it loops: in `loop.png`, does anything jump between the last picture and the first?
-> 7. **Drawing.** Anatomy, things detached, see-through or cut through each other, faces that collapse between poses.
-> 8. **Motion.** Clear poses, nothing pops, slides or vanishes, also at cuts. Judge every row of `flicker.png`: wanted, or a mistake?
-> 9. **Light and space.** Composition, one thing to look at. Do room and things have as much volume as the heroes, are all seen by one camera, does one know every thing at first sight?
-> 10. **Logic.** How things are held, where they come from and go to, where shadow, rain and reflection fall.
-> 11. Where does it still look made by a computer?
+> 7. **Marks.** MARKS is the list by which one should know the heroes and the style. Without looking at it first say how the heroes look and which style this is; then open it and count: seen at once, hard to see, missing. Fewer than nine of ten seen is a must-fix.
+> 8. **Drawing.** Follow every arm, leg, wing and neck from the body to its end: does it grow out of the body or lie on it like a sausage, can one see its way, does the hand close round what it holds? Then anatomy, things detached, see-through or cut through each other, faces that collapse between poses.
+> 9. **Motion.** Clear poses, nothing pops, slides or vanishes, also at cuts. Judge every row of `flicker.png`: wanted, or a mistake?
+> 10. **Light and space.** Composition, one thing to look at. Do room and things have as much volume as the heroes, are all seen by one camera, does one know every thing at first sight?
+> 11. **Logic.** How things are held, where they come from and go to, where shadow, rain and reflection fall.
+> 12. Where does it still look made by a computer?
 >
-> Answer: your retelling from the beginning; one line per point 1 to 6 (good, does not apply, or what is wrong); then at most 12 faults, worst first: second, place, what is wrong, a concrete fix. One line on what must not be touched. Verdict: show it, or fix first, and which numbers.
+> Answer: your retelling from the beginning; one line per point 1 to 7 (good, does not apply, or what is wrong); then at most 12 faults, worst first: second, place, what is wrong, a concrete fix. One line on what must not be touched. Verdict: show it, or fix first, and which numbers.
 
 ## 4. Fix
 

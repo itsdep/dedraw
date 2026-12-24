@@ -38,6 +38,32 @@ jobs:
         run: |
           cargo run --release -- doctor
           cargo run --release --example leaf -- frame 5.5 leaf.png 0.5
+      - name: a new computer with Windows, without Visual Studio, gcc and administrator
+        if: matrix.part == 'rest' && runner.os == 'Windows'
+        shell: pwsh
+        working-directory: engine
+        run: |
+          # an empty home, and a PATH that knows Windows and nothing else
+          $new = "$env:RUNNER_TEMP\new"
+          $env:CARGO_HOME = "$new\cargo"; $env:RUSTUP_HOME = "$new\rustup"; $env:CARGO_TARGET_DIR = "$new\target"
+          $env:LOCALAPPDATA = "$new\local"
+          $pack = "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\Gyan.FFmpeg.Essentials_test\ffmpeg\bin"
+          New-Item -ItemType Directory -Force $pack | Out-Null
+          Invoke-WebRequest https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip -OutFile "$new\ffmpeg.zip"
+          Expand-Archive "$new\ffmpeg.zip" "$new\zip"
+          Get-ChildItem "$new\zip" -Recurse -Include ffmpeg.exe, ffprobe.exe | Copy-Item -Destination $pack
+          Invoke-WebRequest https://win.rustup.rs/x86_64 -OutFile "$new\rustup-init.exe"
+          $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
+          & "$new\rustup-init.exe" -y --no-modify-path --profile minimal --default-host x86_64-pc-windows-gnu
+          if ($LASTEXITCODE) { exit 1 }
+          foreach ($no in "gcc", "link", "cl", "ffmpeg") { if (Get-Command $no -ErrorAction SilentlyContinue) { "there is a $no"; exit 1 } }
+          $cargo = "$env:CARGO_HOME\bin\cargo.exe"
+          & $cargo run --release -- doctor; if ($LASTEXITCODE) { exit 1 }
+          & $cargo run --release -- new "$new\film" 640x360; if ($LASTEXITCODE) { exit 1 }
+          Set-Location "$new\film"
+          & $cargo run --release -- render out/video.mp4; if ($LASTEXITCODE) { exit 1 }
+          if ((Get-Item out/video.mp4).Length -lt 100000) { "the film is empty"; exit 1 }
+          "{0:N0} MB of Rust" -f ((Get-ChildItem $env:RUSTUP_HOME -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
       - uses: actions/upload-artifact@v4
         if: matrix.part == 'rest'
         with:

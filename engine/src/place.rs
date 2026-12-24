@@ -521,6 +521,10 @@ fn paint_sky(of: &Place, h: &Hour, scale: f32) -> Smooth {
 /// One tile of ground covers so many units of the room.
 const TILE: f32 = 3600.0;
 const CLOTH: f32 = 1500.0;
+/// The two edges of the road of the street and the city, and the size of what drives there.
+const CURB: f32 = -450.0;
+const FAR_CURB: f32 = -1800.0;
+const RIDE: f32 = 0.6;
 /// A piece of ground seen from above. It repeats, so everything near an edge is painted on the other side as well.
 fn tile(kind: &str, h: &Hour, of: &Place, scale: f32) -> Smooth {
     let fine = (1.0 * scale).clamp(0.3, 1.0);
@@ -692,14 +696,14 @@ impl Place {
         let curb = Some((mixc(hex("#e4dcd0"), h.air, 0.2), 26.0));
         let bands = match name {
             "meadow" | "forest" | "mountains" => vec![band(-190.0, 190.0, 1, 70.0, None)],
-            "street" => vec![band(-450.0, 900.0, 1, 0.0, curb), band(-2100.0, -1500.0, 1, 0.0, curb), band(-1500.0, -450.0, 2, 0.0, None)],
-            "city" => vec![band(-1500.0, -450.0, 1, 0.0, curb)],
+            "street" => vec![band(CURB, 900.0, 1, 0.0, curb), band(FAR_CURB - 600.0, FAR_CURB, 1, 0.0, curb), band(FAR_CURB, CURB, 2, 0.0, None)],
+            "city" => vec![band(FAR_CURB, CURB, 1, 0.0, curb)],
             _ => vec![],
         };
         let ground = (!tiles.is_empty()).then(|| Ground {
             tiles,
             bands,
-            dashes: matches!(name, "street" | "city").then_some(-975.0),
+            dashes: matches!(name, "street" | "city").then_some((CURB + FAR_CURB) / 2.0),
             sea: (name == "beach").then_some((-620.0, 1)),
             other: mixc(h.air, hex(if name == "desert" { "#d08848" } else { "#2c4c5c" }), 0.6),
             play: if name == "underwater" { 1.0 } else { 0.0 },
@@ -938,7 +942,7 @@ impl World {
                 let x = -half + (i as f32 + 0.5) * self.span / 4.0;
                 self.add(thing("house").color(walls[(i as usize * 2 + k as usize) % 6]).second(roofs[(i as usize + k as usize) % 4]).seed(i + k * 9).state(state).snow(snow).make(), [x, 0.0, -3700.0], 0.86, 0.0);
                 for j in 0..3 {
-                    self.add(thing("fence").seed(i * 3 + j).make(), [x + [-1420.0, 900.0, 1500.0][j as usize] , 0.0, -2200.0], 0.86, 0.0);
+                    self.add(thing("fence").seed(i * 3 + j).make(), [x + [-1420.0, 900.0, 1500.0][j as usize] , 0.0, -2500.0], 0.86, 0.0);
                 }
             }
         } else {
@@ -958,12 +962,12 @@ impl World {
         }
         for i in 0..6 {
             let x = -half + (i as f32 + 0.5) * self.span / 6.0 - 420.0;
-            self.add(thing("street lamp").state(lit).make(), [x, 0.0, -1620.0], 1.0, 0.0);
+            self.add(thing("street lamp").state(lit).make(), [x, 0.0, FAR_CURB - 120.0], 1.0, 0.0);
             self.lit(dark);
             if i % 2 == 0 {
-                self.add(thing("street lamp").state(lit).make(), [x + 900.0, 0.0, -540.0 + 30.0], 1.0, 0.0);
+                self.add(thing("street lamp").state(lit).make(), [x + 900.0, 0.0, CURB + 130.0], 1.0, 0.0);
                 self.lit(dark);
-                self.add(thing("bench").make(), [x - 700.0, 0.0, -330.0], 1.0, 0.0);
+                self.add(thing("bench").make(), [x - 700.0, 0.0, CURB + 210.0], 1.0, 0.0);
             }
         }
         let trees: Vec<Prop> = (0..4).map(|i| if snow > 0.0 { thing("bare tree").seed(i + k).snow(snow) } else { thing("tree").color(leaves[i as usize % leaves.len()]).seed(i + k) }).collect();
@@ -974,7 +978,7 @@ impl World {
                 break;
             }
             let x = -half + i as f32 * self.span / if street { 4.0 } else { 6.0 };
-            self.put(t[i % 4], [x, 0.0, if street { -2450.0 } else { -1760.0 }], if street { 0.5 } else { 0.34 } + 0.08 * hash(i as i32, 5, k), i % 2 == 0);
+            self.put(t[i % 4], [x, 0.0, if street { -2700.0 } else { -2060.0 }], if street { 0.5 } else { 0.34 } + 0.08 * hash(i as i32, 5, k), i % 2 == 0);
         }
         for i in 0..4 {
             let to = if i % 2 == 0 { 1.0 } else { -1.0 };
@@ -984,7 +988,9 @@ impl World {
                 3 if of.name == "city" => thing("truck").make(),
                 _ => thing("car").color(c).make(),
             };
-            self.add(s, [-half + (i as f32 + 0.3) * self.span / 4.0, 0.0, if to > 0.0 { -760.0 } else { -1220.0 }], 0.8, if to > 0.0 { 0.0 } else { PI });
+            // each keeps to the middle of its lane, all wheels on the road
+            let lane = if to > 0.0 { lerp(CURB, FAR_CURB, 0.27) } else { lerp(CURB, FAR_CURB, 0.74) };
+            self.add(s, [-half + (i as f32 + 0.3) * self.span / 4.0, 0.0, lane], RIDE, if to > 0.0 { 0.0 } else { PI });
             self.drive(to * 760.0);
         }
     }

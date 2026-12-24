@@ -137,7 +137,7 @@ impl Font {
         let (family, font) = list
             .into_iter()
             .find_map(|(n, p)| Some((n, Font::open(&p).ok()?)))
-            .unwrap_or_else(|| stop("no TrueType font was found: give a .ttf file to Font::open"));
+            .unwrap_or_else(|| stop("no TrueType font was found. Install one (Linux: sudo apt install fonts-dejavu-core) or give a .ttf file to Font::open"));
         let any = ["sans", "serif", "mono", "monospace", "sans-serif", "bold", "cursive", "fantasy", ""];
         let same = |family: &str| family.to_lowercase().contains(&plain.to_lowercase());
         if !any.contains(&plain.to_lowercase().as_str()) && !same(&family) {

@@ -10,6 +10,7 @@ pub enum Kind {
     Beast(Beast),
     Robot(Robot),
     Thing(Thing),
+    Own(Own),
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Ears {
@@ -1129,7 +1130,7 @@ impl Person {
             (k.paint)(a, turn);
             if gate!(a, 0, turn.abs() < 1.5) {
                 let [x, y, z] = k.face;
-                a.with(Aff::at(p(x, y), pose.head[2] * 0.6, z, z), |a| self.features(a, &self.thing_look(k, pose, b), &pose.face, w / z, t));
+                a.with(Aff::at(p(x, y), pose.head[2] * 0.6, z, z), |a| self.features(a, &self.thing_look(k, pose, b), &pose.face, w / z, t, 0.25));
             }
         });
         let late: Vec<usize> = (0..2).filter(|i| front(*i)).collect();
@@ -1162,16 +1163,18 @@ impl Person {
         Skull { yaw: if k.flat { pose.head[0] * 0.6 } else { turn + pose.head[0] * 0.6 }, nod: pose.head[1] }
     }
     /// Eyes, brows, cheeks and mouth alone, around (0, 0), as large as those of a person.
-    fn features(&self, a: &mut Art, sf: &Skull, f: &Face, w: f32, t: f32) {
+    pub(super) fn features(&self, a: &mut Art, sf: &Skull, f: &Face, w: f32, t: f32, blush: f32) {
         let turn = sf.turn();
         let place = |s: f32| {
             let (q, z) = sf.at(s * 0.46, 0.0, 95.0);
             (q, (s * 0.46 + sf.yaw).cos().max(0.4) * smooth(4.0, 40.0, z))
         };
+        // pink cheeks at rest belong to people; a body of its own gets red only when it feels something
+        let warm = if matches!(self.kind, Kind::Own(_)) { ((f.blush - 0.35) / 0.65).max(0.0) } else { f.blush.max(blush) };
         for s in [-1.0f32, 1.0] {
             let (q, c) = place(s);
             if c > 0.0 {
-                a.soft(&oval(p(q[0] + s * 18.0 * c, q[1] + 40.0), 22.0 * c, 11.0), hex("#e8584c"), 0.5 * f.blush.max(0.25), 7.0);
+                a.soft(&oval(p(q[0] + s * 18.0 * c, q[1] + 40.0), 22.0 * c, 11.0), hex("#e8584c"), 0.5 * warm, 7.0);
                 self.eye(a, q, s, c, turn, f, w, t);
                 self.brow(a, s, q, c, f);
             }

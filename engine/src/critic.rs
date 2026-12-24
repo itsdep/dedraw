@@ -1,14 +1,11 @@
 //! Cuts a finished film up for a critic: numbers for the sound, and the pictures in which faults hide. Works with any video file.
 use crate::{art::*, film::*, geom::*, text::*};
-use std::{
-    process::Command,
-    sync::atomic::{AtomicUsize, Ordering},
-};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Runs ffmpeg: what it wrote, and what it said.
 fn ffmpeg(args: &[&str]) -> (Vec<u8>, String) {
-    let o = Command::new("ffmpeg").args(["-nostdin", "-hide_banner"]).args(args).output();
-    let o = o.unwrap_or_else(|_| stop("ffmpeg was not found. Install it and try again."));
+    let o = crate::tool("ffmpeg").args(["-nostdin", "-hide_banner"]).args(args).output();
+    let o = o.unwrap_or_else(|_| stop(&crate::ffmpeg_missing()));
     (o.stdout, String::from_utf8_lossy(&o.stderr).to_string())
 }
 
@@ -23,7 +20,7 @@ struct Video<'a> {
 impl Video<'_> {
     fn open(file: &str) -> Video<'_> {
         let ask = ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,avg_frame_rate", "-of", "csv=p=0", file];
-        let o = Command::new("ffprobe").args(ask).output().unwrap_or_else(|_| stop("ffprobe was not found. It comes with ffmpeg."));
+        let o = crate::tool("ffprobe").args(ask).output().unwrap_or_else(|_| stop("ffprobe was not found. It comes with ffmpeg."));
         let text = String::from_utf8_lossy(&o.stdout).to_string();
         let v: Vec<&str> = text.trim().split(',').collect();
         let read = || {

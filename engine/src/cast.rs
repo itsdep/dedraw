@@ -13,8 +13,28 @@ pub fn cast(who: &[(&str, Person, f32)]) {
 const WIDE: f32 = 1800.0;
 const ROW: f32 = 420.0;
 
+/// How high and how wide a being of your own is at size 1: nobody knows but its picture.
+fn own_size(who: &Person) -> P {
+    const N: usize = 300;
+    const K: f32 = 0.09;
+    let mut a = Art::new(N, N, 1.0);
+    a.track();
+    who.draw(&mut a, 0.4, |_| Pose::stand(p(150.0, 270.0), K, 0.6));
+    let seen: Vec<P> = a.covered().iter().enumerate().filter(|(_, c)| c[3] > 0.3).map(|(i, _)| p((i % N) as f32, (i / N) as f32)).collect();
+    let top = seen.iter().map(|q| q[1]).fold(260.0, f32::min);
+    let out = seen.iter().map(|q| (q[0] - 150.0).abs()).fold(1.0, f32::max);
+    p((270.0 - top) / K, 2.0 * out / K)
+}
+/// The size at which somebody fills a cell of the sheet.
+fn fits(who: &Person) -> f32 {
+    let size = (ROW - 60.0) / high(who);
+    if let Kind::Own(_) = who.kind { size.min(290.0 / own_size(who)[1]) } else { size }
+}
 /// From the ground to the top of the head and what stands on it, at size 1.
 fn high(who: &Person) -> f32 {
+    if let Kind::Own(_) = who.kind {
+        return own_size(who)[0] + 20.0;
+    }
     let q = Pose::stand(p(0.0, 0.0), 1.0, 0.0);
     let f = who.on_head(&q);
     let top = match who.kind {
@@ -42,7 +62,7 @@ pub(crate) fn paint_cast(path: &str) {
     let (f, ink) = (Font::find("sans"), hex("#3a3040"));
     for (r, (name, who, _)) in all.iter().enumerate() {
         let floor = ROW * (r + 1) as f32 - 18.0;
-        let size = (ROW - 60.0) / high(who);
+        let size = fits(who);
         for c in 0..4 {
             let mut q = Pose::stand(p(150.0 + 300.0 * c as f32, floor), size, [0.0, 0.6, 1.25, 2.7][c]);
             if c == 1 {

@@ -1,8 +1,24 @@
+# dedraw: an animation skill for Claude Code
+
 <img src="media/cover.webp" width="100%" alt="The word dedraw, every letter in its own style, and a cat in sunglasses who types on a laptop">
 
-# dedraw
+**Say one sentence, and Claude draws it: a picture or a cartoon with sound. Any story, any hero, any style.**
 
-**Claude draws your cartoon. Not generates: draws, stroke by stroke, in code.**
+Not generated: drawn, stroke by stroke, in code. No image, video or audio model is used. Claude writes a program, and it draws every frame and plays every note on your computer. There are no templates to fill in: the heroes and the place are made for your sentence.
+
+## One sentence, four styles
+
+> Draw one picture: an old fisherman argues with a seagull about a fish...
+
+| *...as a 1930s rubber hose cartoon* | *...as grim dark fantasy* |
+|---|---|
+| ![A fisherman and a seagull with rubber arms pull at a frightened fish, the sun winces, a worm looks out of the bait bucket](media/gull-rubber-hose.webp) | ![A ragged fisherman in a boat with skulls and a huge ragged gull fight over a fish that glows from inside](media/gull-grim.webp) |
+| ***...as a cute picture book for toddlers*** | ***...and not a word about the style*** |
+| ![Both shout MINE! in paper cut-out, the red fish looks worried](media/gull-toddlers.webp) | ![A linocut in four inks: a pointing finger, an open beak, and a fish that has had enough](media/gull-no-style.webp) |
+
+Four fresh Claudes with nothing but this skill, the first answer of each, 2 to 5 minutes.
+
+## A film
 
 <img src="media/knight.webp" width="640" alt="A line of words and the picture that obeys it: a knight in chalk, neon and pixels, a huge dragon, a tiny one">
 
@@ -14,7 +30,15 @@ Say this to [Claude Code](https://claude.com/claude-code), in any language:
 
 > Take the skill from https://github.com/itsdep/dedraw and draw me a cat who runs a noodle stall at night in the rain
 
-Claude installs the skill, tells you if something is missing, and starts to draw. Next time you just ask for a cartoon.
+Claude installs the skill, tells you if something is missing, and starts to draw. Next time you just ask:
+
+> Draw a 15 second cartoon: a snail wins a race because everybody else overslept
+
+> Explain in a vertical video why the sea is salty, papercut style, for children
+
+> Draw a birthday card for my dad: he is fishing, and the fish are holding the cake. Watercolor, one picture
+
+> Here is a photo of my mug. Bring it to life: it wakes up and complains about Monday
 
 ## One sentence each
 
@@ -87,7 +111,14 @@ What it cannot do is photorealism. For that take a video generator.
 
 ## Install by hand
 
-You need [Claude Code](https://claude.com/claude-code), [Rust](https://rustup.rs) and [ffmpeg](https://ffmpeg.org/download.html). Linux, macOS or Windows.
+You need [Claude Code](https://claude.com/claude-code), Rust with a linker, and ffmpeg. Claude installs the last two for you if you let it. By hand:
+
+| | |
+|---|---|
+| **Windows** | `winget install Rustlang.Rustup --override "-y --profile minimal --default-host x86_64-pc-windows-gnu"`<br>`winget install Gyan.FFmpeg.Essentials`<br>No Visual Studio and no administrator needed. Open a new terminal afterwards |
+| **macOS** | `xcode-select --install`, then [Rust](https://rustup.rs), then `brew install ffmpeg` |
+| **Linux** | `gcc` and `ffmpeg` from your system (`sudo apt install gcc libc6-dev ffmpeg`), then [Rust](https://rustup.rs) |
+
 
 ```bash
 npx skills add itsdep/dedraw -g -a claude-code
@@ -124,7 +155,17 @@ Somebody gave you this link and wants something drawn? Do this:
 - Arabic, Hebrew and Indic scripts are not shaped correctly yet.
 - Built with Claude Opus 5.6.
 
-Something broke or looks wrong? Open an issue with your request and a frame.
+**dedraw is a pen: what you draw with it is up to you.** The skill has no list of forbidden subjects, and Claude's own rules still apply. You choose what to draw and what to publish, so you are the one responsible for the rights to the characters, brands, music and voices you use.
+
+dedraw is an independent project and is not affiliated with Anthropic.
+
+## When something is wrong
+
+- **It does not start.** Run `doctor` from "Install by hand": it names what is missing. No sound or no video usually means no `ffmpeg`.
+- **``linker `link.exe` not found``.** Rust was installed for Visual Studio, and there is none. You need not install it: `rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal`, then `rustup default stable-x86_64-pc-windows-gnu`. ``linker `cc` not found`` on macOS and Linux: see the table above.
+- **A drawing is wrong.** Say what you see: "the hand goes through the cup at second 4". Claude fixes that place, the rest stays as it was.
+- **It takes too long.** Ask for a draft first: half the size renders four times faster.
+- **Still broken?** [Open an issue](https://github.com/itsdep/dedraw/issues) with your request and one frame. Questions and ideas go there too.
 
 <details>
 <summary>The engine without Claude</summary>

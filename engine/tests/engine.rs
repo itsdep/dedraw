@@ -778,7 +778,7 @@ fn a_short_word_does_not_swallow_the_music() {
         s.level()
     };
     let phrase = alone(&Talk::words("You are absolutely right, my friend!", 0.0).mumble(320.0));
-    for word in ["Done!", "You", "right!", "No", "Готово!"] {
+    for word in ["Done!", "You", "right!", "No", "¡Listo!"] {
         let level = alone(&Talk::words(word, 0.0).mumble(320.0));
         assert!((level - phrase).abs() < 4.0, "{word}: {level:.1} LUFS, a phrase has {phrase:.1}");
     }
@@ -1029,5 +1029,251 @@ fn a_badge_stays_on_the_chest() {
         assert!(r[0] > hips[0] + 20.0, "turned to the right it is at the right");
         let ((_, z), _, s) = at(2.9);
         assert!(z < -0.8 && s.pts.is_empty(), "from behind it is gone");
+    }
+}
+
+/// Limbs you draw yourself: as long as they are said to be, and a foot on the ground stays where it is.
+#[test]
+fn own_limbs_keep_their_measures() {
+    for (to, side) in [(p(180.0, 40.0), 1.0), (p(60.0, 210.0), -1.0), (p(900.0, 0.0), 1.0), (p(1.0, 0.0), 1.0)] {
+        let [a, k, f] = bend(p(0.0, 0.0), to, 140.0, 110.0, side);
+        assert!((dist(a, k) - 140.0).abs() < 0.5 && (dist(k, f) - 110.0).abs() < 0.5, "{to:?}: {k:?} {f:?}");
+    }
+    let (l, r) = (bend(p(0.0, 0.0), p(200.0, 0.0), 140.0, 110.0, 1.0)[1], bend(p(0.0, 0.0), p(200.0, 0.0), 140.0, 110.0, -1.0)[1]);
+    assert!(l[1] > 50.0 && r[1] < -50.0);
+    for far in [20.0, 150.0, 290.0] {
+        let long: f32 = rope(p(0.0, 0.0), p(far, 30.0), 300.0, 1.0, 2.0).pts.windows(2).map(|e| dist(e[0], e[1])).sum();
+        assert!((long - 300.0).abs() < 3.0, "{far}: {long}");
+    }
+    let mut last = step(0.0, 200.0, 0.3);
+    for i in 1..400 {
+        let now = step(i as f32, 200.0, 0.3);
+        assert!(now[1] <= 0.0 && dist(now, last) < 9.0, "a foot jumps at {i}: {last:?} {now:?}");
+        if now[1] == 0.0 && last[1] == 0.0 {
+            assert!((last[0] - now[0] - 1.0).abs() < 1e-2, "a foot slides at {i}");
+        }
+        last = now;
+    }
+}
+
+fn blot(a: &mut Art, b: &Body) {
+    a.with(b.trunk, |a| a.obj(&oval(p(0.0, -160.0), 150.0, 170.0), &Mat::new("#c04848").round(60.0), 6.0));
+    b.hand(a, 0);
+}
+/// A body of one's own does what the others do: it takes things into its hand, its fingers close over them, every gap comes once, the voice opens its mouth.
+#[test]
+fn a_body_of_your_own_holds_and_speaks() {
+    let who = Person { skin: Mat::new("#30c040"), ..Person::own(blot) }.face_on(0.0, -200.0, 1.0);
+    let act = |_: f32| {
+        let mut q = Pose::stand(p(250.0, 480.0), 0.42, 0.3);
+        who.grab(&mut q, 0, p(170.0, 330.0), std::f32::consts::FRAC_PI_2, 24.0);
+        q
+    };
+    let paint = |held: bool| {
+        let mut a = Art::new(500, 500, 1.0);
+        a.ambient = [1.0; 3];
+        let mut gaps = vec![];
+        who.draw_between(&mut a, 0.0, act, |a, gap| {
+            gaps.push(gap);
+            if held && gap == Gap::Held {
+                a.tone(&board(158.0, 230.0, 24.0, 200.0, 0.0, 1), hex("#2020e0"), 1.0);
+            }
+        });
+        for g in [Gap::Body, Gap::Table, Gap::Neck, Gap::Head, Gap::Held] {
+            assert_eq!(gaps.iter().filter(|h| **h == g).count(), 1, "{g:?} in {gaps:?}");
+        }
+        a
+    };
+    let a = paint(true);
+    let count = |f: &dyn Fn(&[f32; 3]) -> bool| (0..500 * 500).filter(|i| (i % 500) > 158 && (i % 500) < 182 && (i / 500) > 230 && (i / 500) < 430).filter(|i| f(&a.px[*i])).count();
+    let (stick, hand) = (count(&|c| c[2] > 0.4 && c[1] < 0.3), count(&|c| c[1] > c[2] + 0.1));
+    assert!(stick > 1500, "the stick is not to be seen: {stick}");
+    assert!(hand > 100, "no finger lies over the stick: {hand}");
+    let talk = Talk::words("Ah! Oh! Ah!", 0.0);
+    let open = (0..60).map(|i| talk.on(act(0.0), i as f32 / 60.0 * talk.seconds()).face.open).fold(0.0, f32::max);
+    assert!(open > 0.4, "{open}");
+    let m = who.mouth_at(&act(0.0));
+    assert!((m[0] - 250.0).abs() < 60.0 && m[1] > 130.0 && m[1] < 260.0, "{m:?}");
+}
+
+/// A limb grows out of its body in every look: where it crosses the edge of the body there is no line, and further on it can be told from it.
+#[test]
+fn a_limb_grows_out_of_its_body() {
+    for name in ["painted", "cartoon", "flat", "papercut", "clay", "print"] {
+        let mut a = Art::new(600, 600, 1.0);
+        a.style = look(name);
+        a.ambient = [1.0; 3];
+        a.fill(&board(0.0, 0.0, 600.0, 600.0, 0.0, 1), |_| ([0.9; 3], 1.0));
+        let m = Mat::new("#d99a2e").round(40.0);
+        let body = blob(&[p(200.0, 80.0), p(400.0, 80.0), p(440.0, 300.0), p(400.0, 560.0), p(200.0, 560.0), p(160.0, 300.0)]);
+        a.obj(&body, &m, 6.0);
+        let bare = a.px.clone();
+        let out = line(&[p(230.0, 180.0), p(120.0, 260.0), p(60.0, 180.0)]);
+        a.grow(&body, &out, |_| 70.0, &m, 6.0);
+        let across = line(&[p(380.0, 180.0), p(390.0, 360.0), p(260.0, 440.0)]);
+        a.grow(&body, &across, |_| 70.0, &m, 6.0);
+        let light = |px: &[C], v: P| px[v[1] as usize * 600 + v[0] as usize].iter().sum::<f32>();
+        let mid = light(&a.px, p(300.0, 200.0));
+        for i in 0..=20 {
+            let v = out.at(i as f32 / 40.0);
+            assert!(light(&a.px, v) > mid * 0.62, "{name}: a line across the root at {v:?}: {} beside {mid}", light(&a.px, v));
+        }
+        // the lower edge of the arm on the body: a line or a shadow
+        let changed = (380..480).filter(|y| (light(&a.px, p(330.0, *y as f32)) - light(&bare, p(330.0, *y as f32))).abs() > mid * 0.08).count();
+        assert!(changed > 3, "{name}: nobody sees the arm on the body, {changed} px");
+    }
+}
+
+/// A hand at the end of a bare arm grows out of it: no dark line across the wrist.
+#[test]
+fn no_seam_between_an_arm_of_your_own_and_its_hand() {
+    fn stick(a: &mut Art, b: &Body) {
+        let [s, e, w] = b.arm[0];
+        a.obj(&tube(&line(&[s, e, w]), |_| 34.0), &b.who.skin.round(12.0), 6.0);
+        b.hand(a, 0);
+    }
+    let who = Person { skin: Mat::new("#e0c040"), ..Person::own(stick) };
+    let mut q = Pose::stand(p(300.0, 560.0), 0.5, 0.0);
+    q.arms[0] = [0.0, 1.3, 0.0, 0.0, 0.0, 0.0];
+    let mut a = Art::new(600, 600, 1.0);
+    a.ambient = [1.0; 3];
+    who.draw(&mut a, 0.0, |_| q);
+    let [_, e, w] = who.arm_at(&q, 0);
+    let palm = who.hand(&q, 0);
+    let light = |v: P| {
+        let c = a.px[v[1] as usize * 600 + v[0] as usize];
+        c[0] + c[1] + c[2]
+    };
+    let arm = light(mix2(e, w, 0.6));
+    for i in 0..=40 {
+        let u = i as f32 / 40.0;
+        let at = if u < 0.5 { mix2(mix2(e, w, 0.7), w, u * 2.0) } else { mix2(w, palm, u * 2.0 - 1.0) };
+        assert!(light(at) > arm * 0.6, "a dark line across the wrist at {u}: {} beside {arm}", light(at));
+    }
+}
+
+/// Who sits and looks at us has his knees before the hem of his top, also in a coat, and stands up again behind it.
+#[test]
+fn the_knees_of_a_sitter_come_before_his_belly() {
+    for wear in [Wear::Sweater, Wear::Jacket, Wear::Coat] {
+        let who = Person { wear, top: Mat::new("#c03020"), legs: Mat::new("#2040c0"), ..Person::new() };
+        let blue = |sits: bool, yaw: f32| {
+            let mut q = Pose::stand(p(300.0, 560.0), 0.5, yaw);
+            q.at = p(300.0, 340.0);
+            // his hands are away
+            q.arms = [[0.0, 1.4, 0.0, 0.0, 0.0, 0.0]; 2];
+            if sits {
+                q.legs = [[1.45, 0.05, 1.4, 0.0], [1.45, 0.05, 1.5, 0.0]];
+            }
+            let mut a = Art::new(600, 600, 1.0);
+            a.ambient = [1.0; 3];
+            who.draw(&mut a, 0.0, |_| q);
+            // above the seat, where a standing one has only the top
+            (330..352).flat_map(|y| (200..420).map(move |x| y * 600 + x)).filter(|i| a.px[*i][2] > a.px[*i][0] * 1.5 && a.px[*i][2] > 0.08).count()
+        };
+        for yaw in [0.0, 0.4, 0.8] {
+            assert!(blue(true, yaw) > 900, "{wear:?} {yaw}: knees behind the belly, {} px", blue(true, yaw));
+            assert!(blue(false, yaw) < 60, "{wear:?} {yaw}: standing legs before the top, {} px", blue(false, yaw));
+        }
+    }
+}
+
+/// However loud somebody shouts: below his mouth there is still a chin.
+#[test]
+fn a_wide_open_mouth_stays_in_the_face() {
+    for (long, lips) in [(-0.6, None), (0.0, Some(hex("#c8283c"))), (1.0, None)] {
+        let who = Person { long, lips, skin: Mat::new("#e0c040"), wear: Wear::Sweater, top: Mat::new("#2040c0"), ..Person::new() };
+        for open in [1.2, 1.9] {
+            for wide in [0.1, 0.95] {
+                let mut q = Pose::stand(p(300.0, 1000.0), 1.0, 0.0);
+                q.face = Face { open, wide, ..Face::CALM };
+                let mut a = Art::new(600, 600, 1.0);
+                a.ambient = [1.0; 3];
+                who.draw(&mut a, 0.0, |_| q);
+                let head = who.on_head(&q);
+                let kind = |y: f32| {
+                    let v = head.go(p(0.0, y));
+                    let c = a.px[v[1] as usize * 600 + v[0] as usize];
+                    // 1 skin, 2 the top, 0 something else
+                    if c[0] > c[2] * 2.5 && c[1] > c[2] * 1.6 && c[1] > 0.12 { 1 } else if c[2] > c[0] * 2.0 { 2 } else { 0 }
+                };
+                // the line of the chin has a grain, so all skin counts and not only one piece of it
+                let chin = (110..200).map(|y| kind(y as f32)).take_while(|k| *k != 2).filter(|k| *k == 1).count();
+                assert!(chin >= 6, "long {long}, open {open}, wide {wide}: {chin} px of chin below the mouth");
+            }
+        }
+    }
+}
+
+/// A pattern lies on the cloth, sleeves and all, and nowhere else.
+#[test]
+fn a_pattern_covers_the_cloth_with_its_sleeves() {
+    for wear in [Wear::Sweater, Wear::Tee, Wear::Coat, Wear::Dress, Wear::Robe, Wear::Tank] {
+        let plain = Person { wear, top: Mat::new("#e8e0d0"), skin: Mat::new("#c86a50"), ..Person::new() };
+        let mut q = Pose::stand(p(300.0, 780.0), 0.9, 0.3);
+        q.arms[1] = [1.4, 0.3, 0.6, 0.0, 0.0, 0.0];
+        let shot = |who: &Person| {
+            let mut a = Art::new(600, 800, 1.0);
+            a.style = look("flat");
+            a.ambient = [1.0; 3];
+            a.fill(&board(0.0, 0.0, 600.0, 800.0, 0.0, 1), |_| ([0.2, 0.9, 0.3], 1.0));
+            who.draw(&mut a, 0.0, |_| q);
+            a.px
+        };
+        let (before, after) = (shot(&plain), shot(&Person { pattern: Some(|a, c| c.stripes(a, 40.0, 20.0, hex("#2030c0"))), ..plain }));
+        let blue = |c: &C| c[2] > c[0] * 1.6 && c[2] > c[1] * 1.6;
+        let new: Vec<P> = (0..before.len()).filter(|i| blue(&after[*i]) && !blue(&before[*i])).map(|i| p((i % 600) as f32, (i / 600) as f32)).collect();
+        for v in &new {
+            let c = before[v[1] as usize * 600 + v[0] as usize];
+            assert!(!(c[1] > 0.8 && c[0] < 0.3), "{wear:?}: a stripe on the wall at {v:?}");
+        }
+        let near = |at: P, r: f32| new.iter().filter(|v| dist(**v, at) < r).count();
+        let [s, e, w] = plain.arm_at(&q, 1);
+        let hips = plain.hips(&q);
+        let chest = p(hips[0], hips[1] - 120.0);
+        assert!(near(chest, 60.0) > 800, "{wear:?}: {} on the chest", near(chest, 60.0));
+        if wear != Wear::Tank {
+            // a short sleeve ends before the elbow
+            let on = mix2(s, e, if matches!(wear, Wear::Tee | Wear::Dress) { 0.4 } else { 0.7 });
+            assert!(near(on, 30.0) > 200, "{wear:?}: {} on the sleeve", near(on, 30.0));
+        }
+        if matches!(wear, Wear::Sweater | Wear::Coat) {
+            assert!(near(mix2(e, w, 0.5), 30.0) > 200, "{wear:?}: {} on the lower sleeve", near(mix2(e, w, 0.5), 30.0));
+        }
+    }
+}
+
+/// The arm of the engine on a trunk of one's own: no hole and no fading where the trunk is narrower than the shoulders, and it follows the pose.
+#[test]
+fn a_sleeve_grows_on_a_body_of_your_own() {
+    fn paint(a: &mut Art, b: &Body) {
+        let m = Mat::new("#b8683a").round(40.0);
+        let n = b.neck;
+        let trunk = blob(&[p(n[0] - 50.0, n[1]), p(n[0] + 50.0, n[1]), p(160.0, 0.0), p(150.0, 150.0), p(-150.0, 150.0), p(-160.0, 0.0)]);
+        a.obj(&trunk, &m, 6.0);
+        for i in 0..2 {
+            b.sleeve(a, i, Some(&trunk), &m);
+        }
+    }
+    let who = Person { wear: Wear::Sweater, skin: Mat::new("#3060e0"), ..Person::own(paint) };
+    for lift in [0.2, 1.0, 1.7] {
+        let mut q = Pose::stand(p(300.0, 780.0), 0.9, 0.0);
+        q.arms = [[lift, 0.9, 0.3, 0.0, 0.0, 0.0]; 2];
+        let mut a = Art::new(600, 800, 1.0);
+        a.style = look("cartoon");
+        a.ambient = [1.0; 3];
+        a.fill(&board(0.0, 0.0, 600.0, 800.0, 0.0, 1), |_| ([1.0; 3], 1.0));
+        who.draw(&mut a, 0.0, |_| q);
+        for i in 0..2 {
+            let [s, e, _] = who.arm_at(&q, i);
+            for k in 0..=10 {
+                let v = mix2(s, e, k as f32 / 10.0);
+                let c = a.px[v[1] as usize * 600 + v[0] as usize];
+                assert!(c[2] < 0.5 && c[0] < 0.9, "lift {lift}, arm {i}: the wall shines through at {v:?}: {c:?}");
+            }
+            let hand = who.hand(&q, i);
+            let c = a.px[hand[1] as usize * 600 + hand[0] as usize];
+            assert!(c[2] > c[0], "lift {lift}: no hand at {hand:?}: {c:?}");
+        }
     }
 }

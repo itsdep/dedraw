@@ -203,6 +203,12 @@ impl Hand {
         self.ink(a, m, width);
         self.flesh(a, m, width, back);
     }
+    /// The same at the end of a bare arm that is painted already: no line runs across the wrist, the skin of the one fades into that of the other.
+    pub(crate) fn grown(&self, a: &mut Art, m: &Mat, w: f32, back: bool) {
+        a.clip(&board(-14.0, -300.0, 600.0, 600.0, 0.0, 1), |a| self.ink(a, m, w));
+        a.form(&[&limb(&line(&[p(-60.0, 0.0), p(20.0, 0.0)]), |_| 47.0, 0.0, 1.0)], &m.round(13.0), Some((p(-46.0, 0.0), p(-20.0, 0.0))));
+        a.clip(&board(-8.0, -300.0, 600.0, 600.0, 0.0, 1), |a| self.flesh(a, m, w, back));
+    }
     /// The outline alone, so that something else can become one body with the hand before the flesh comes.
     pub(crate) fn ink(&self, a: &mut Art, m: &Mat, w: f32) {
         let b = self.built();

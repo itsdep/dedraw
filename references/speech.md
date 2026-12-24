@@ -1,6 +1,6 @@
 # Speech
 
-For heroes of the engine (`people.md`), of every kind, with the voice of the user or with a murmur.
+For heroes of the engine (`people.md`) and those you draw on its bones (`bodies.md`), with the voice of the user or with a murmur.
 
 ```rust
 static TALK: OnceLock<Talk> = OnceLock::new();

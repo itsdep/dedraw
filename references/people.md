@@ -1,8 +1,8 @@
 # People and other heroes
 
-The engine draws upright heroes for you: a body with volume that can turn, hands that hold, a face that feels, hair, tail, scarf and coat that swing by themselves. It may be a human, an animal, a robot or a thing that has come to life: they walk, act, hold things and speak in the same way. You decide who it is and what they do.
+The engine draws upright heroes for you: a body with volume that can turn, hands that hold, a face that feels, hair, tail, scarf and coat that swing by themselves. You decide who it is and what they do.
 
-**Has it a head and two arms? Take it from here and paint on it what is special**: a shell, a backpack, a flower behind the ear. That is quicker and moves better than a creature drawn from nothing. What goes on four legs, flies, swims or has a shape of its own you draw yourself (`drawing.md`).
+**This page is for humans, and for whoever is built like one.** An animal in a coat who lives like a person comes from here as well, and so do robots with arms and legs and a cup with a face. Anybody with another shape you draw yourself, line by line: `bodies.md`. It costs a hundred lines, and it walks, holds and talks just like these. Poses, `touch`, `grab`, faces and acting on this page hold for both.
 
 Somebody walks, runs or jumps: read `moving.md` too. Somebody speaks: `speech.md`. If not, leave them.
 
@@ -50,6 +50,7 @@ fn anna() -> Person {
 | `gaze` | `Gaze::Full` (iris and lashes), `Dots` (two black dots, picture book), `Slim` (long and narrow) |
 | `nose`, `beard`, `moustache`, `glasses` | 1 is a small nose, 2 a big round one; `moustache: 1.0` is a bushy one, 0.5 a small one |
 | `stubble` | 0.3 one day without a razor, 1 three days. It may grow with `t` when a night flies by |
+| `pattern`, `print` | what is printed or knitted on the top with its sleeves, a dress, a robe; and on trousers, shorts, a skirt. `pattern: Some(\|a, c\| c.stripes(a, 44.0, 20.0, hex("#28407c")))`, also `c.lines` (down), `c.check(a, 60.0, colour)`, `c.dots(a, 60.0, 11.0, colour)`, or your own: `c.spread(a, 90.0, \|a, at, k, i\| ...)` puts what you draw all over it, `k` how broad it looks there; `c.at(u, v)`, `c.front(u, x)` one place, `c.part` which piece it is. Light and folds stay. A coat of book pages, a shirt with ducks, a football shirt: this, not flat pieces laid over the figure, which end at the arms |
 | `headset` | `Some(mat)`: headphones with a microphone, over the hair, a cap or a woolly hat: a player, a pilot, a hotline. Animals wear it too |
 | `shades` | `Some(mat)`: sports glasses, one bent lens; an animal wears them on a strap round the head. What it mirrors you paint yourself in `Gap::Head`: `a.with(who.on_head(&q), \|a\| a.clip(&who.lens(&q), \|a\| ...))` |
 | `mitts` | `true`: hands like mittens, for living things and for people of paper or clay; fingers with lines look wrong there |
@@ -65,6 +66,14 @@ Give people who meet different heads, builds, hair and one colour each, and diff
 - a figure for small children: `head: 1.5, tall: 0.5, gaze: Gaze::Dots`
 - a giant and a dwarf: `build: 1.6, head: 0.8, jaw: 1.0` beside `tall: 0.45, trunk: 0.8, build: 1.3, head: 1.3, beard: true`.
 
+**Whoever has a leading part gets an outline of their own.** This table gives everybody the same straight trunk with two sleeves, and other hair on it does not make another person. Say first what this one is as a black shape: a pear, a barrel, a hook, a candle, a bell. Then draw that: a belly that goes ahead, a hump, a coat that stands off, skirts like a tent, hair like a cloud. Three ways, all below:
+
+- cloth over the figure, in `Gap::Body` or before `draw`: `who.patch`, or a `blob` hung on `who.hips(&q)`, `on_body`, `arm_at`
+- the whole body painted in `Gap::Neck`, under a head of the engine
+- everything painted, `Person::own` with `b.face` and `b.hand` (`bodies.md`): works for humans as well as for monsters. The trunk and the coat are yours, the arms come from `b.sleeve`
+
+People who only pass by may stay as the table makes them.
+
 ## Animals, robots, things
 
 ```rust
@@ -75,7 +84,7 @@ let robot = Person { build: 1.2, ..Person::robot("#a9bccb", "#7af4dc") };       
 
 Everything from the table above works for them too: clothes, hats, scarf, glasses, `build`, `tall`, `gaze`. Ears, tail, mane, spines and antenna swing and show the mood.
 
-**`Beast`**: `cat`, `fox`, `dog`, `bear`, `rabbit`, `mouse`, `owl`, `duck`, `hedgehog`, `lion` are starting points. Other animals come from their fields:
+**`Beast`**: `cat`, `fox`, `dog`, `bear`, `rabbit`, `mouse`, `owl`, `duck`, `hedgehog`, `lion` are starting points. Others that are built the same, a round head on a human body, come from their fields:
 
 | Field | |
 |---|---|
@@ -134,7 +143,7 @@ let hero = Person::thing(Thing { paint: tooth, face: [0.0, -230.0, 1.0], flat: f
 
 `face` is where the face is and how large: at 1 the eyes are 42 left and right of its middle, the whole face about 150 wide. `arms` is how far from the middle and how high the arms begin; the shoulders follow from it, so leave `build` alone. Arms are 21 thick, so a thin handle needs short `arms` and nothing important where they hang. `flat: true` for what has no depth: a phone, a card, a letter, a leaf; it gets narrow when it turns, and when `turn.cos()` is below 0 you paint its back. `top` is the colour of arms and legs, `skin` that of the gloves, `mitts: true` makes them thick and simple. `paint` is a plain function: if the thing changes during the film (it melts, its hair stands on end), take the moment from `a.time`. What goes along with it, sparks, a cable, a flag, finds its place with `who.on_thing(&q).go(p(x, y))` in the measures in which it was painted; `on_head` is only its face. Anything the user sells, teaches or loves can be the hero: a product, a planet, an organ, a letter of the logo. `card(x, y, w, h, r)` is a rectangle with round corners.
 
-**The user's own character** often fits here too: nearest kind first, then its colours, ears, face and clothes, then what is special about it painted on, see below. Compare with their picture (`drawing.md`).
+**The user's own character** begins with its outline, not with this table: is it built like a human or like one of these animals, then take that kind, its colours, ears, face and clothes, and paint on what is special about it, see below. Is it built differently, draw it, `bodies.md`. Compare with their picture (`drawing.md`).
 
 ## What you add yourself
 

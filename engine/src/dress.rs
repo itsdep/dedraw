@@ -233,6 +233,11 @@ impl Person {
         a.contour(&d.seat, &m, w * 1.9);
         a.contour(&s, &m, w * 1.9);
         a.form(&[&s, &d.seat], &m.round(52.0), None);
+        if let Some(f) = if self.gown() { self.pattern } else { self.print } {
+            let place = |v: f32, x: f32| d.at(v, x);
+            let long = dist(d.at(0.0, 0.0), d.at(1.0, 0.0));
+            self.printed(a, f, &s, &m, Cloth::new(Part::Skirt, d.yaw, [long, dist(d.at(0.6, -1.0), d.at(0.6, 1.0)), 0.0], &place));
+        }
         let lift = mixc(m.base, m.light, 0.75);
         a.clip(&s, |a| {
             // pleats: they are sewn to the cloth and turn with it

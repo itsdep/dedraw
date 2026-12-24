@@ -76,8 +76,8 @@ fn folder_of(path: &str) {
 }
 
 fn ffmpeg(args: &[&str]) -> Child {
-    let run = Command::new("ffmpeg").args(["-v", "error", "-y"]).args(args).stdin(Stdio::piped()).spawn();
-    run.unwrap_or_else(|_| stop("ffmpeg was not found. Install it and try again."))
+    let run = crate::tool("ffmpeg").args(["-v", "error", "-y"]).args(args).stdin(Stdio::piped()).spawn();
+    run.unwrap_or_else(|_| stop(&crate::ffmpeg_missing()))
 }
 
 pub fn save(a: &Art, path: &str) {
@@ -191,7 +191,7 @@ impl Under {
             }
             Under::File(file, at) => {
                 let (w, h) = (a.w, a.h);
-                let out = Command::new("ffmpeg")
+                let out = crate::tool("ffmpeg")
                     .args(["-nostdin", "-v", "error"])
                     .args(Under::input(file, at + t))
                     .args(["-vf", &Under::fit(w, h), "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
@@ -215,6 +215,7 @@ fn heard(s: &Sound) -> Vec<u8> {
 }
 
 const HELP: &str = "frame SECONDS out.png [scale]        one moment
+zoom SECONDS out.png X Y WIDTH ...    close-ups of one moment, painted twice as fine: three numbers for each face, hand, thing
 sheet out.png [count] [from] [to]    moments side by side
 sheet out.png at 1.2 3.4 7           these moments
 looks SECONDS out.png                one moment in every look
@@ -235,6 +236,24 @@ A film without a background (a.track() on its sheet, nothing painted behind the 
 render out.mov or out.webm           see-through, to be laid over other video in an editor
 --over X        laid over X right here: your video, a photo or a colour like #00b140
 --at SECONDS    where in that video the film begins";
+
+/// What one knows the heroes and the style by, as the film's own list says. Printed after every picture, so that somebody looks for each of them.
+fn marks(list: Option<String>) -> String {
+    // the fault that critics name most often, in every style
+    const LIMBS: &str = "And every arm, leg, wing and neck: can the eye follow it from the body to its end, does it grow out of the body (a.grow) instead of lying on it like a sausage, does the hand close round what it holds?";
+    let Some(list) = list else {
+        return format!("no marks.md beside Cargo.toml: write down first by what one knows each hero and the style, one line each (SKILL.md, step 3).\n{LIMBS}");
+    };
+    let lines: Vec<&str> = list.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let n = lines.iter().filter(|l| !l.starts_with('#')).count();
+    format!("Open the picture and look for each of the {n} marks. What a stranger does not see at once is missing: draw it, or make it larger.\n  {}\n{LIMBS}", lines.join("\n  "))
+}
+#[test]
+fn the_marks_are_counted_without_their_headings() {
+    let s = marks(Some("# storm librarian\n1. hovers\n\n2. copper gloves\n# style\nno outline\n".into()));
+    assert!(s.contains("each of the 3 marks") && s.contains("  2. copper gloves"), "{s}");
+    assert!(marks(None).contains("no marks.md"));
+}
 
 /// The command line, taken apart.
 struct Ask {
@@ -312,6 +331,7 @@ impl Film {
         };
         match ask.get(0) {
             Some("frame") => save(&shown(ask.num(1, 0.0), ask.num(3, 1.0), None), ask.get(2).unwrap_or("frame.png")),
+            Some("zoom") => me.zoom(&ask, |t, scale| shown(t, scale, None)),
             Some("sheet") => me.sheet(&ask, |t, scale| shown(t, scale, Some(Under::Checks))),
             Some("looks") => me.looks(&ask, over.as_deref().unwrap_or("checks"), at, &speech),
             Some("moments") => me.moments(&ask, |t, scale| shown(t, scale, Some(Under::Checks))),
@@ -329,6 +349,37 @@ impl Film {
             Some("render") => me.render(&ask, music, under.clone(), draw, sound),
             _ => say!("{HELP}\n\nLooks: {}", LOOKS.join(", ")),
         }
+        if let Some("frame" | "zoom" | "sheet" | "cast" | "render") = ask.get(0) {
+            say!("{}", marks(std::fs::read_to_string("marks.md").ok()));
+        }
+    }
+    /// Places of one frame cut out and painted at twice the size, side by side.
+    fn zoom(&self, ask: &Ask, draw: impl Fn(f32, f32) -> Art) {
+        let places: Vec<[f32; 3]> = (3..).step_by(3).take_while(|i| ask.get(i + 2).is_some()).map(|i| [ask.num(i, 0.0), ask.num(i + 1, 0.0), ask.num(i + 2, 300.0).max(20.0)]).collect();
+        if places.is_empty() {
+            stop("which places? zoom 3.2 out/zoom.png 860 340 300 1180 720 200: the middle and the width of each, in the measures of the scene");
+        }
+        let a = draw(ask.num(1, 0.0), 2.0);
+        let (side, cols) = (640usize, places.len().min(3));
+        let mut out = Art::new((side + 8) * cols, (side + 8) * places.len().div_ceil(cols), 1.0);
+        for (i, [x, y, wide]) in places.iter().enumerate() {
+            let step = wide * 2.0 / side as f32;
+            for v in 0..side {
+                for u in 0..side {
+                    // the mean of what a pixel of the tile covers, so that a wide place does not flicker
+                    let n = step.ceil().max(1.0) as usize;
+                    let mut sum = [0.0; 3];
+                    for k in 0..n * n {
+                        let at = |c: f32, m: usize, j: usize, max: usize| ((c - wide / 2.0) * 2.0 + (m as f32 + (j as f32 + 0.5) / n as f32) * step).clamp(0.0, max as f32 - 1.0) as usize;
+                        let q = a.px[at(*y, v, k / n, a.h) * a.w + at(*x, u, k % n, a.w)];
+                        (0..3).for_each(|c| sum[c] += q[c] / (n * n) as f32);
+                    }
+                    let w = out.w;
+                    out.px[((i / cols) * (side + 8) + v) * w + (i % cols) * (side + 8) + u] = sum;
+                }
+            }
+        }
+        save(&out, ask.get(2).unwrap_or("zoom.png"));
     }
 
     fn sheet(&self, ask: &Ask, draw: impl Fn(f32, f32) -> Art + Sync) {
@@ -440,7 +491,7 @@ impl Film {
         } else {
             "scale=640:-2:flags=area,tile=3x4:padding=10:color=white"
         };
-        let ok = Command::new("ffmpeg")
+        let ok = crate::tool("ffmpeg")
             .args(["-nostdin", "-v", "error", "-y", "-i"])
             .arg(dir.join("%02d.png"))
             .args(["-vf", tile, "-frames:v", "1", "-update", "1", path])
@@ -860,12 +911,12 @@ fn mp4() -> &'static str {
 pub fn can_write(encoder: &str) -> bool {
     static LIST: OnceLock<String> = OnceLock::new();
     let list = LIST.get_or_init(|| {
-        let o = Command::new("ffmpeg").args(["-hide_banner", "-nostdin", "-encoders"]).output();
+        let o = crate::tool("ffmpeg").args(["-hide_banner", "-nostdin", "-encoders"]).output();
         o.map_or(String::new(), |o| String::from_utf8_lossy(&o.stdout).to_string())
     });
     list.split_whitespace().any(|w| w == encoder)
 }
 fn has_sound(file: &str) -> bool {
-    let out = Command::new("ffmpeg").args(["-hide_banner", "-nostdin", "-i", file]).output();
+    let out = crate::tool("ffmpeg").args(["-hide_banner", "-nostdin", "-i", file]).output();
     out.is_ok_and(|o| String::from_utf8_lossy(&o.stderr).contains("Audio:"))
 }

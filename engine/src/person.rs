@@ -4,20 +4,27 @@ use crate::{art::*, geom::*, hand::*};
 use std::f32::consts::PI;
 #[path = "arm.rs"]
 mod arm;
+#[path = "cloth.rs"]
+mod cloth;
 #[path = "dress.rs"]
 mod dress;
 #[path = "four.rs"]
 mod four;
 #[path = "kind.rs"]
 mod kind;
+#[path = "own.rs"]
+mod own;
 #[path = "worn.rs"]
 mod worn;
 use arm::{Arm, Grown, Seen};
+use cloth::on_limb;
 use dress::Drape;
 use worn::half;
+pub use cloth::{Cloth, Part, Pattern};
 pub use dress::{Hat, Low};
 pub use four::Paws;
 pub use kind::{Beast, Coat, Ears, Gaze, Kind, Robot, Tail, Thing};
+pub use own::{bend, bones, rope, step, Body, Own};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Hair {
@@ -119,6 +126,10 @@ pub struct Person {
     pub hat: Option<(Hat, Mat)>,
     /// headphones with a microphone, over hair and hat: a player, a pilot, somebody at a hotline
     pub headset: Option<Mat>,
+    /// stripes, checks, flowers or whatever you paint on the top with its sleeves, on a dress, a robe: `Some(|a, c| c.stripes(a, 44.0, 20.0, hex("#28407c")))`
+    pub pattern: Option<Pattern>,
+    /// the same on trousers, shorts or a skirt
+    pub print: Option<Pattern>,
 }
 
 /// Angles in radians, 0 hangs straight down. `arms` and `legs`: first the right one of the person, then the left.
@@ -144,6 +155,9 @@ pub struct Pose {
     pub face: Face,
     /// air that blows hair and cloth, in units of the figure
     pub wind: P,
+    /// Numbers of your own for a body you paint yourself ([`Person::own`]): how far a claw is open, a shell shut, how much has burnt, where a third
+    /// hand is. They go from pose to pose with the rest of it
+    pub own: [f32; 12],
     /// how far a camera has gone round him: that is in `yaw`, but his hair does not feel it. See [`crate::Eye::goes_on`]
     pub camera: f32,
 }
@@ -236,6 +250,7 @@ impl Pose {
             grip: [REST; 2],
             face: Face::CALM,
             wind: [0.0, 0.0],
+            own: [0.0; 12],
             camera: 0.0,
         }
     }
@@ -254,6 +269,7 @@ impl Pose {
             grip: std::array::from_fn(|i| self.grip[i].to(&o.grip[i], clamp01(u))),
             face: self.face.to(&o.face, u),
             wind: mix2(self.wind, o.wind, u),
+            own: std::array::from_fn(|k| m(self.own[k], o.own[k])),
             camera: lerp(self.camera, o.camera, u),
         }
     }
@@ -840,6 +856,8 @@ impl Person {
             hose: None,
             hat: None,
             headset: None,
+            pattern: None,
+            print: None,
         }
     }
 
@@ -981,6 +999,7 @@ impl Person {
                 let [x, y, z] = k.face;
                 (self.thing_look(&k, pose, &b), self.thing_frame(&k, &b).mul(Aff::at(p(x, y), pose.head[2] * 0.6, z, z)))
             }
+            Kind::Own(k) => self.own_head(&k, pose, &b),
             _ => self.skull(pose, &b),
         };
         (skull, Aff::at(pose.at, 0.0, pose.size, pose.size).mul(hold))
@@ -1035,7 +1054,7 @@ impl Person {
         let (y, far, less) = match self.kind {
             Kind::Beast(k) if k.beak.is_some() => (56.0, 100.0 + 60.0 * k.muzzle, 0.86),
             Kind::Beast(k) => (68.0, 78.0 + 58.0 * k.muzzle, 0.86),
-            Kind::Thing(_) => (51.0, 91.0, 1.0),
+            Kind::Thing(_) | Kind::Own(_) => (51.0, 91.0, 1.0),
             _ => (72.0, 93.0, 0.76),
         };
         self.on_face(pose, y, far, less)
@@ -1267,7 +1286,7 @@ impl Person {
 
     fn note(&self, a: &mut Art, pose: &Pose, b: &Bones) {
         let q = a.view.go(mix2(pose.at, p(pose.at[0] + b.neck[0] * pose.size, pose.at[1] + b.neck[1] * pose.size), 0.7));
-        let head = if let Kind::Thing(_) = self.kind {
+        let head = if let Kind::Thing(_) | Kind::Own(_) = self.kind {
             (p(0.0, 0.0), 0.0)
         } else {
             let h = a.view.mul(Aff::at(pose.at, 0.0, pose.size, pose.size)).mul(self.skull(pose, b).1);
@@ -1280,7 +1299,11 @@ impl Person {
         let b = pose.bones(self);
         let c = |m: &Mat| m.base.iter().fold(7u32, |n, v| n.wrapping_mul(31).wrapping_add((v * 255.0) as u32));
         // things without clothes differ in where their face is
-        let own = if let Kind::Thing(k) = self.kind { k.face } else { [0.0; 3] };
+        let own = match self.kind {
+            Kind::Thing(k) => k.face,
+            Kind::Own(k) => [(k.paint as usize as u32 & 0xffff) as f32, 0.0, 0.0],
+            _ => [0.0; 3],
+        };
         let size = [self.tall, self.trunk, self.head, self.build + self.muscle]
             .iter()
             .chain(&own)
@@ -1305,6 +1328,9 @@ impl Person {
         let (skull, hold) = self.skull(pose, b);
         if let Kind::Thing(k) = self.kind {
             return self.whole_thing(a, &k, t, pose, b, &mut more);
+        }
+        if let Kind::Own(k) = self.kind {
+            return self.whole_own(a, &k, t, pose, b, loose, &mut more);
         }
         let away = gate!(a, 0, b.yaw.cos() < -0.2);
         let gone = skull.gone(a);
@@ -1375,6 +1401,9 @@ impl Person {
         }
         let front: Vec<usize> = (0..2).filter(|i| !behind(*i)).collect();
         let trunk = self.torso(a, pose, b, loose, &front.iter().map(|i| &arms[*i]).collect::<Vec<_>>());
+        if cloth.is_none() {
+            self.lap(a, pose, b, 0.5 * turned);
+        }
         if let (Some(d), true) = (&cloth, self.gown()) {
             self.belt(a, d);
         }
@@ -1542,6 +1571,11 @@ impl Person {
             self.tank(a, &s, &all, &at, sy);
         } else if self.muscle > 0.2 && matches!(self.wear, Wear::Tee | Wear::Shell) {
             self.chest(a, &s, &at, sy, self.top.dark);
+        }
+        if let (Some(f), false) = (self.pattern, bare) {
+            let place = |u: f32, x: f32| at(1.0 - u, x);
+            let long = dist(at(0.0, 0.0), at(1.0, 0.0));
+            self.printed(a, f, &s, &m, Cloth::new(Part::Trunk, sy, [long, 2.0 * around(0.6), 14.0], &place));
         }
         if self.wear == Wear::Jacket {
             // the shoulders are of another cloth, on the sleeves too
@@ -1810,6 +1844,11 @@ impl Person {
         a.clip(trunk, |a| {
             a.soft(&cloth.mv(0.0, -5.0), self.hide().deep, 0.35, 5.0);
             a.clip(&cloth, |a| a.form(all, &self.top.round(46.0), None));
+            if let Some(f) = self.pattern {
+                let place = |u: f32, x: f32| at(1.0 - u, x);
+                let (long, wide) = (dist(at(0.0, 0.0), at(1.0, 0.0)), dist(at(0.4, -1.0), at(0.4, 1.0)));
+                self.printed(a, f, &cloth, &self.top, Cloth::new(Part::Trunk, sy, [long, wide, 14.0], &place));
+            }
             a.pen(&rim, w * 0.9, a.ink);
             if self.muscle > 0.2 {
                 a.clip(&cloth, |a| self.chest(a, trunk, at, sy, mixc(self.top.dark, self.top.deep, 0.3)));
@@ -1941,9 +1980,15 @@ impl Person {
         // shorts are trousers that end above the knee
         let short = self.low == Low::Shorts;
         let cargo = self.low == Low::Cargo;
-        let end = if short { 0.46 } else { 1.0 };
-        let wide = move |u: f32| {
+        // shorts end above the knee also when the thigh points at us and is short
+        let share: [f32; 2] = std::array::from_fn(|i| {
+            let (h, k, n) = (flat2(b.hip[i]), flat2(b.knee[i]), flat2(b.ankle[i]));
+            let thigh = dist(p(h[0], h[1] - 20.0), k);
+            if short { (thigh / (thigh + dist(k, n)).max(1.0) / 0.525).clamp(0.12, 1.0) } else { 1.0 }
+        });
+        let wide = move |u: f32, i: usize| {
             if short {
+                let u = u / share[i];
                 return q * (104.0 - 26.0 * (1.0 - smooth(0.0, 0.42, u)) + 6.0 * smooth(0.5, 1.0, u));
             }
             if cargo {
@@ -1959,8 +2004,8 @@ impl Person {
             .map(|i| {
                 let (h, k, n) = (flat2(b.hip[i]), flat2(b.knee[i]), flat2(b.ankle[i]));
                 let c =
-                    line(&[p(h[0], h[1] - 20.0), mix2(h, k, 0.5), mix2(k, mix2(h, n, 0.5), 0.06), mix2(k, n, 0.55), mix2(k, n, 0.99)]).part(0.0, end);
-                let s = limb(&c, wide, 1.0, 0.14);
+                    line(&[p(h[0], h[1] - 20.0), mix2(h, k, 0.5), mix2(k, mix2(h, n, 0.5), 0.06), mix2(k, n, 0.55), mix2(k, n, 0.99)]).part(0.0, if short { 0.46 * share[i] } else { 1.0 });
+                let s = limb(&c, |u| wide(u, i), 1.0, 0.14);
                 (c, s)
             })
             .collect();
@@ -1978,6 +2023,7 @@ impl Person {
             a.lines = 910_240 + i as i32 * 40;
             let m = &if i == near { self.legs } else { *far_m }.round(34.0).seed(i as i32 + 7);
             let (c, s) = &parts[i];
+            let wide = |u: f32| wide(u, i);
             if i == near {
                 a.form(&[s, &hips], m, None);
                 let sharp = gate!(a, i, pose.legs[i][2] > 1.15) && !short;
@@ -1993,6 +2039,11 @@ impl Person {
                 }
             } else {
                 a.form(&[s], m, None);
+            }
+            if let Some(f) = self.print {
+                let long: f32 = c.pts.windows(2).map(|v| dist(v[0], v[1])).sum();
+                let place = |u: f32, x: f32| on_limb(c, long, u, wide(u.clamp(0.0, 1.0)) / 2.0 * x);
+                self.printed(a, f, s, m, Cloth::new(Part::Leg, b.yaw, [long, 92.0 * q, 0.0], &place));
             }
             a.clip(s, |a| {
                 // the top throws a shadow on them, and the near leg on the far one
@@ -2057,6 +2108,78 @@ impl Person {
                     );
                 }
                 a.brush(&line(&[across(0.13, 0.9), across(0.16, 0.4), across(0.17, -0.1)]), &Brush::of(m.dark, 9.0).a(0.7).dry(0.2).taper(0.1, 0.7));
+            });
+        }
+    }
+    fn on_thigh(&self, a: &mut Art, f: Pattern, s: &Shape, way: &Shape, wide: f32, m: &Mat, yaw: f32) {
+        let long: f32 = way.pts.windows(2).map(|v| dist(v[0], v[1])).sum();
+        let place = |u: f32, x: f32| on_limb(way, long, u, wide / 2.0 * x);
+        self.printed(a, f, s, m, Cloth::new(Part::Leg, yaw, [long, wide, 0.0], &place));
+    }
+    /// Who sits and looks our way has his knees before his belly: a thigh that points at us comes out from under the hem and lies over it.
+    fn lap(&self, a: &mut Art, pose: &Pose, b: &Bones, dim: f32) {
+        let w = self.line;
+        let q = self.build.sqrt();
+        let near = if gate!(a, 0, b.hip[0][2] >= b.hip[1][2]) { 0 } else { 1 };
+        let far = |m: &Mat| Mat { light: mixc(m.light, m.base, dim), base: mixc(m.base, m.dark, dim), dark: mixc(m.dark, m.deep, dim), ..*m };
+        let short = self.low == Low::Shorts;
+        for i in [1 - near, near] {
+            let lift = pose.legs[i][0];
+            let ahead = (b.knee[i][2] - b.hip[i][2]) / (252.0 * self.tall);
+            if !gate!(a, i, lift > 0.95 && lift < 2.2 && ahead > 0.5 * lift.sin()) {
+                continue;
+            }
+            a.lines = 911_000 + i as i32 * 40;
+            let (h, k, n) = (flat2(b.hip[i]), flat2(b.knee[i]), flat2(b.ankle[i]));
+            // 0: it points straight at us, and all one sees of it is the knee
+            let long = smooth(0.12, 0.62, dist(h, k) / (252.0 * self.tall));
+            let m = if i == near { self.legs } else { far(&self.legs) }.round(34.0).seed(i as i32 + 7);
+            let from = mix2(h, k, 0.42);
+            let knee = mix2(k, mix2(h, n, 0.5), 0.06);
+            if short {
+                // the leg comes out of the cloth towards us
+                let cloth = limb(&line(&[from, mix2(from, k, 0.5), mix2(h, k, 0.94)]), |u| q * lerp(98.0, 106.0, u), lerp(1.0, 0.1, long), lerp(1.0, 0.16, long));
+                a.contour(&cloth, &m, w * 1.9);
+                a.paint(&cloth, &m);
+                if let Some(f) = self.print {
+                    let way = line(&[from, mix2(from, k, 0.5), mix2(h, k, 0.94)]);
+                    self.on_thigh(a, f, &cloth, &way, 100.0 * q, &m, b.yaw);
+                }
+                let own = self.hose.unwrap_or(self.skin);
+                let skin = if i == near { own } else { far(&own) }.round(26.0).seed(i as i32 + 7);
+                let l = line(&[mix2(h, k, 0.97), k, mix2(k, n, 0.5), n]);
+                let s = limb(&l, |u| q * (lerp(74.0, 60.0, smooth(0.0, 0.5, u)) - 17.0 * smooth(0.6, 1.0, u)), 1.0, 0.2);
+                let above = limb(&l.part(0.0, 0.5), |_| q * 110.0, 1.0, 0.0);
+                a.clip(&above, |a| {
+                    a.bent(&s, &skin, w);
+                    a.clip(&s, |a| a.soft(&oval(p(k[0], k[1] + 24.0 * q), 24.0 * q, 7.0 * q), skin.dark, 0.6, 5.0));
+                });
+                continue;
+            }
+            let wide = |u: f32| q * lerp(98.0, 84.0, smooth(0.0, 0.6, u));
+            let l = line(&[from, mix2(from, k, 0.5), knee, mix2(k, n, 0.55), mix2(k, n, 0.99)]);
+            let bulge = lerp(0.9, 0.1, long);
+            let s = limb(&l, wide, bulge, 0.14);
+            // below the knee it is the leg that is painted already
+            let below = mix2(k, n, if self.wear == Wear::Coat { 0.99 } else { 0.62 });
+            let part = limb(&line(&[from, mix2(from, k, 0.5), knee, mix2(k, n, 0.4), below]), |_| q * 130.0, 1.4, 0.0);
+            a.clip(&part, |a| {
+                a.contour(&s, &m, w * 1.9);
+                a.paint(&s, &m);
+                if let Some(f) = self.print {
+                    self.on_thigh(a, f, &s, &l, 90.0 * q, &m, b.yaw);
+                }
+                a.clip(&s, |a| {
+                    // the hem throws its shadow on the thigh, and under the knee the cloth gathers
+                    a.soft(&oval(from, 60.0 * q, 26.0 * q), m.deep, 0.55 * long, 10.0);
+                    let (x, y) = (k[0], k[1] + 30.0 * q);
+                    for (d, r) in [(0.0, 30.0), (15.0, 21.0)] {
+                        a.brush(
+                            &line(&[p(x - r * q, y + d * q - 7.0), p(x, y + d * q + 4.0), p(x + r * q * 0.8, y + d * q - 5.0)]),
+                            &Brush::of(m.dark, 8.0).a(0.7 * (1.0 - long)).dry(0.15).taper(0.3, 0.6),
+                        );
+                    }
+                });
             });
         }
     }
@@ -2493,7 +2616,9 @@ impl Person {
         let turn = skull.turn();
         let away = skull.gone(a);
         let sgn = if turn < 0.0 { -1.0 } else { 1.0 };
-        let jaw = f.open * 9.0;
+        // a mouth that opens wide takes the chin along: it never breaks through it
+        let floor = 110.0 * (1.0 + 0.13 * self.long);
+        let jaw = (f.open * 9.0).max(69.0 + self.gape(f) + if self.lips.is_some() { 21.0 } else { 13.0 } - floor);
         let nod = skull.nod;
         // from behind the outline is the one from the front, and no nose
         let seen = if turn.abs() > PI / 2.0 { (PI - turn.abs()) * sgn } else { turn };
@@ -2648,7 +2773,7 @@ impl Person {
         let turn = skull.turn();
         let less = match self.kind {
             Kind::Beast(_) => lerp(0.86, 1.0, smooth(1.2, 2.1, turn.abs())),
-            Kind::Thing(_) => 1.0,
+            Kind::Thing(_) | Kind::Own(_) => 1.0,
             _ => lerp(0.76, 1.0, smooth(1.2, 1.95, turn.abs())),
         };
         Skull { yaw: turn * less, nod: skull.nod }
@@ -2836,24 +2961,24 @@ impl Person {
         let part = a.part_of(box_of, 0.0);
         a.own(906_100 + 20 * (s > 0.0) as i32, |a| a.fade_part(part, smooth(0.02, 0.12, c), |a| self.whole_eye(a, q, s, c, turn, f, w, t)));
     }
+    /// How far a blink has shut the eyes, 0 to 1. Everyone blinks in their own time, never on a beat.
+    fn blinking(&self, f: &Face, t: f32) -> f32 {
+        let (h, m, k) = (self.hair.base, self.top.base, self.skin.base);
+        let own = (h[0] * 91.7 + h[2] * 47.1 + m[1] * 57.3 + m[2] * 33.9 + k[1] * 21.1 + self.head * 13.0).fract();
+        let n = (t / 3.1 + own * 7.0).floor();
+        let at = (n - own * 7.0) * 3.1 + 0.2 + 2.4 * hash(n as i32, (own * 999.0) as i32, 77);
+        let u = t - at;
+        // nobody blinks in the moment that counts: astonished or with all their strength. The way between is short, or
+        // a face that stays there would look at us with half an eye
+        let calm = (1.0 - smooth(1.05, 1.1, f.eyes)) * (1.0 - smooth(0.5, 0.56, f.frown)) * (1.0 - smooth(0.1, 0.2, f.fear));
+        // shut in two frames of a film, open again in four
+        smooth(0.0, 0.055, u) * (1.0 - smooth(0.085, 0.2, u)) * calm
+    }
     #[allow(clippy::too_many_arguments)]
     fn whole_eye(&self, a: &mut Art, q: P, s: f32, c: f32, turn: f32, f: &Face, w: f32, t: f32) {
         let ink = a.ink;
         let lash = if self.beard { 0.0 } else { self.lashes };
-        // everyone blinks in their own time, never on a beat
-        let blink = {
-            let (h, m, k) = (self.hair.base, self.top.base, self.skin.base);
-            let own = (h[0] * 91.7 + h[2] * 47.1 + m[1] * 57.3 + m[2] * 33.9 + k[1] * 21.1 + self.head * 13.0).fract();
-            let n = (t / 3.1 + own * 7.0).floor();
-            let at = (n - own * 7.0) * 3.1 + 0.2 + 2.4 * hash(n as i32, (own * 999.0) as i32, 77);
-            let u = t - at;
-            // nobody blinks in the moment that counts: astonished or with all their strength. The way between is short, or
-            // a face that stays there would look at us with half an eye
-            let calm = (1.0 - smooth(1.05, 1.1, f.eyes)) * (1.0 - smooth(0.5, 0.56, f.frown)) * (1.0 - smooth(0.1, 0.2, f.fear));
-            // shut in two frames of a film, open again in four
-            smooth(0.0, 0.055, u) * (1.0 - smooth(0.085, 0.2, u)) * calm
-        };
-        let open = f.eyes * (1.0 - blink);
+        let open = f.eyes * (1.0 - self.blinking(f, t));
         let z = self.eyes;
         let (wx, h) = (25.0 * c * z, 27.0 * z * lerp(0.93, 1.0, lash));
         if self.gaze == Gaze::Dots {
@@ -3141,6 +3266,10 @@ impl Person {
         }
     }
 
+    /// How far the lower lip hangs below the middle of the mouth.
+    fn gape(&self, f: &Face) -> f32 {
+        5.0 * f.smile - 2.0 * f.open + 37.0 * (f.open - 0.03).max(0.0).powf(0.9)
+    }
     fn mouth(&self, a: &mut Art, sf: &Skull, f: &Face, w: f32, turn: f32) {
         a.own(906_240, |a| self.whole_mouth(a, sf, f, w, turn));
     }

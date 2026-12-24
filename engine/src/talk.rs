@@ -1,6 +1,6 @@
 //! Speech: lips, head and brows that follow a recorded voice, or a text that nobody has spoken yet.
 use crate::{film::stop, geom::*, person::*, sound::*};
-use std::{f32::consts::PI, process::Command};
+use std::f32::consts::PI;
 
 /// How often the voice is looked at, in seconds.
 pub(crate) const STEP: f32 = 0.01;
@@ -94,10 +94,10 @@ impl Talk {
         if !std::path::Path::new(file).exists() {
             stop(&format!("there is no file {file}"));
         }
-        let o = Command::new("ffmpeg")
+        let o = crate::tool("ffmpeg")
             .args(["-nostdin", "-v", "error", "-i", file, "-vn", "-af", "highpass=f=75", "-ac", "1", "-ar", "44100", "-f", "f32le", "-"])
             .output()
-            .unwrap_or_else(|_| stop("ffmpeg was not found. Install it and try again."));
+            .unwrap_or_else(|_| stop(&crate::ffmpeg_missing()));
         let wave: Vec<f32> = o.stdout.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
         if wave.len() < (RATE * 0.1) as usize {
             stop(&format!("{file} has no sound"));

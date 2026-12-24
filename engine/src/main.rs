@@ -1,9 +1,6 @@
 //! `cargo run --release -- new DIR [WIDTHxHEIGHT]` starts a film, `doctor` looks whether everything is there,
-//! `music` rolls three ideas for the music, `critic VIDEO [FOLDER]` measures any finished video and cuts it up for a critic.
-use std::{
-    path::{Path, PathBuf},
-    process::Command,
-};
+//! `style "THE REQUEST"` shows how bodies, faces and places are built in the style it asks for, `music` rolls three ideas for the music, `critic VIDEO [FOLDER]` measures any finished video and cuts it up for a critic.
+use std::path::{Path, PathBuf};
 
 /// How a film finds the engine. Inside one repository the way is relative: the same repository on another computer lies somewhere else.
 fn way(film: &Path, engine: &str) -> String {
@@ -53,6 +50,10 @@ fn main() {
             );
             println!("{0}/src/main.rs is the film. In {0}:\n  cargo run --release -- sheet out/sheet.png\n  cargo run --release -- looks 2 out/looks.png\n  cargo run --release -- check\n  cargo run --release -- render out/video.mp4", dir.display());
         }
+        Some("style") => {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| (d.as_nanos() / 1000 % 65521) as i32);
+            print!("{}", dedraw::styles_for(&arg[1..].join(" "), now));
+        }
         Some("music") => {
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| (d.as_nanos() / 1000 % 65521) as i32);
             println!("Three ideas for the music of this film, from dice. Take the one that can be made to fit, sound.md says how:");
@@ -80,8 +81,8 @@ fn main() {
             dedraw::save(&dedraw::places(&which, &h, &s, &w, num("--turn", 0.0), num("--seed", 1.0) as i32), &out);
         }
         Some("doctor") => {
-            let ok = Command::new("ffmpeg").arg("-version").output().is_ok_and(|o| o.status.success());
-            println!("engine  ok\nffmpeg  {}", if ok { "ok" } else { "missing: install it (dnf/apt/brew/winget install ffmpeg)" });
+            let ok = dedraw::tool("ffmpeg").arg("-version").output().is_ok_and(|o| o.status.success());
+            println!("engine  ok\nffmpeg  {}", if ok { "ok".into() } else { dedraw::ffmpeg_missing() });
             if ok {
                 let have = |names: &[&str]| names.iter().all(|n| dedraw::can_write(n));
                 let word = |good: bool, else_: &'static str| if good { "ok" } else { else_ };
@@ -97,6 +98,6 @@ fn main() {
             }
         }
         Some("critic") if arg.len() > 1 => dedraw::critic(&arg[1], arg.get(2).map_or("critic", |s| s)),
-        _ => println!("new DIR [WIDTHxHEIGHT]   a film\ndoctor                   is everything there\nmusic                    three ideas from dice\nthings [OUT.png] [NAMES] what the engine can draw\nplaces [OUT.png] [NAMES] where a film can happen\ncritic VIDEO [FOLDER]    measures a finished video"),
+        _ => println!("new DIR [WIDTHxHEIGHT]   a film\ndoctor                   is everything there\nstyle \"THE REQUEST\"      how things are built in the style it asks for, or three that suit it; style list\nmusic                    three ideas from dice\nthings [OUT.png] [NAMES] what the engine can draw\nplaces [OUT.png] [NAMES] where a film can happen\ncritic VIDEO [FOLDER]    measures a finished video"),
     }
 }
