@@ -240,7 +240,7 @@ render out.mov or out.webm           see-through, to be laid over other video in
 /// What one knows the heroes and the style by, as the film's own list says. Printed after every picture, so that somebody looks for each of them.
 fn marks(list: Option<String>) -> String {
     // the fault that critics name most often, in every style
-    const LIMBS: &str = "And every arm, leg, wing and neck: can the eye follow it from the body to its end, does it grow out of the body (a.grow) instead of lying on it like a sausage, does the hand close round what it holds?";
+    const LIMBS: &str = "And every arm, leg, wing and neck: can the eye follow it from the body to its end, does it grow out of the body (a.grow, and for an arm with its sleeve b.sleeve) instead of lying on it like a sausage, does the hand close round what it holds?";
     let Some(list) = list else {
         return format!("no marks.md beside Cargo.toml: write down first by what one knows each hero and the style, one line each (SKILL.md, step 3).\n{LIMBS}");
     };

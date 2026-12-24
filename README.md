@@ -18,6 +18,18 @@ Not generated: drawn, stroke by stroke, in code. No image, video or audio model 
 
 Four fresh Claudes with nothing but this skill, the first answer of each, 2 to 5 minutes.
 
+## What was asked, what came back
+
+| "cartoon of my dad fixing the sink and water goes everywhere" | "a short cartoon: a toaster is in love with the fridge" (asked in German) |
+|---|---|
+| ![A proud dad, a tap that shoots off like a rocket, a flooded kitchen with a rubber duck, and the tap lands on his head](media/told-dad.webp) | ![A clay fridge opens her door: she has kept every toast with a heart that the toaster ever threw at her](media/told-toaster.webp) |
+| **"short vertical video for my coffee shop, its called Blue Kettle, opening on monday"** | **"a picture of my cat as a king, she is orange and very fat and always angry"** |
+| <img src="media/told-kettle.webp" width="270" alt="A speckled blue kettle pours coffee, lands above the name BLUE KETTLE and OPENING MONDAY, and lifts its lid like a hat"> | <img src="media/told-king.webp" width="380" alt="A furious fat orange cat on a golden throne with crown, ermine and a sceptre with a golden fish"> |
+
+Nothing else was said, and this is the first answer. Then one more sentence changes it: "jazz, please, and we open at 8am" took two minutes.
+
+**How long, and what it costs:** a picture takes 2 to 5 minutes, a cartoon of 10 to 20 seconds 6 to 13. On a Claude subscription it comes out of your usual limit; at API prices with Opus 5.6 it is about $0.80 to $1.70 for a picture and $1.60 to $2.70 for a cartoon. Limbs are its weak side: when an arm looks stuck on, say so, and Claude redraws it.
+
 ## A film
 
 <img src="media/knight.webp" width="640" alt="A line of words and the picture that obeys it: a knight in chalk, neon and pixels, a huge dragon, a tiny one">
@@ -40,9 +52,9 @@ Claude installs the skill, tells you if something is missing, and starts to draw
 
 > Here is a photo of my mug. Bring it to life: it wakes up and complains about Monday
 
-## One sentence each
+## Longer, with sound
 
-Every film here began as one sentence, given to a Claude that had nothing but this skill. Half a minute each. Turn the sound on: the music is made in code too.
+Half a minute each. They began with one sentence too, but these are not first answers: a critic's notes and corrections came after it. Turn the sound on: the music is made in code as well.
 
 *An AI fixes one button: "Done!", and behind it the house is on fire*
 
@@ -150,7 +162,7 @@ Somebody gave you this link and wants something drawn? Do this:
 
 ## Good to know
 
-- Half a minute of Full HD at 60 frames a second renders in 3 to 7 minutes on a desktop with 12 threads. For the button and the grandma Claude worked 40 and 30 minutes until the first complete version.
+- Half a minute of Full HD at 60 frames a second renders in 3 to 7 minutes on a desktop with 12 threads. From the sentence to a finished cartoon of 10 to 20 seconds it took 6 to 13 minutes on that desktop, for the button and the grandma 40 and 30 minutes to the first complete version.
 - Claude cannot hear the soundtrack it writes. You can, so tell it.
 - Arabic, Hebrew and Indic scripts are not shaped correctly yet.
 - Built with Claude Opus 5.6.
