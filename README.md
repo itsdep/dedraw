@@ -20,7 +20,7 @@ Four fresh Claudes with nothing but this skill, the first answer of each, 2 to 5
 
 ## What was asked, what came back
 
-| "cartoon of my dad fixing the sink and water goes everywhere" | "a short cartoon: a toaster is in love with the fridge" (asked in German) |
+| "make me a cartoon of my dad fixing the sink and water goes evrywhere" | "a short cartoon: a toaster is in love with the fridge" (asked in German) |
 |---|---|
 | ![A proud dad, a tap that shoots off like a rocket, a flooded kitchen with a rubber duck, and the tap lands on his head](media/told-dad.webp) | ![A clay fridge opens her door: she has kept every toast with a heart that the toaster ever threw at her](media/told-toaster.webp) |
 | **"short vertical video for my coffee shop, its called Blue Kettle, opening on monday"** | **"a picture of my cat as a king, she is orange and very fat and always angry"** |
