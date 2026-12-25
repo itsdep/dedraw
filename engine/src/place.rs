@@ -13,6 +13,7 @@ use std::f32::consts::PI;
 pub const PLACES: [&str; 12] = ["meadow", "forest", "mountains", "beach", "desert", "street", "city", "room", "office", "space", "moon", "underwater"];
 pub const HOURS: [&str; 4] = ["morning", "day", "sunset", "night"];
 pub const SEASONS: [&str; 4] = ["spring", "summer", "autumn", "winter"];
+const WEATHERS: [&str; 5] = ["clear", "rain", "snow", "leaves", "bubbles"];
 
 /// A place by its name, and what is special about this one.
 #[derive(Clone, Debug)]
@@ -44,7 +45,7 @@ impl Place {
     }
     /// clear, rain, snow, leaves or bubbles: what falls through the air.
     pub fn weather(mut self, s: &str) -> Place {
-        assert!(["clear", "rain", "snow", "leaves", "bubbles"].contains(&s), "there is no weather called {s:?}, only: clear, rain, snow, leaves, bubbles");
+        assert!(WEATHERS.contains(&s), "there is no weather called {s:?}, only: {}", WEATHERS.join(", "));
         self.weather = s.into();
         self
     }
@@ -241,7 +242,7 @@ fn range(a: &mut Art, foot: f32, high: &dyn Fn(f32) -> f32, cells: f32, seed: i3
         let u = (q[0] + bend) / 74.0 * s.max(0.7);
         let n = |du: f32| noise(u + du + 0.45 * v, v * 0.8, seed + 9) * 0.62 + noise((u + du) * 2.7 - v, v * 2.1, seed + 10) * 0.38;
         let to = if (sun - q[0]).rem_euclid(ROUND) < ROUND / 2.0 { 1.0 } else { -1.0 };
-        let lean = (n(0.16) - n(-0.16)) * to * -1.0 + 0.04 * (noise(q[0] / 6.0, q[1] / 5.0, 3) - 0.5);
+        let lean = (n(-0.16) - n(0.16)) * to + 0.04 * (noise(q[0] / 6.0, q[1] / 5.0, 3) - 0.5);
         let lit = smooth(-0.02, 0.012, lean);
         let deep = smooth(0.05, 0.11, -lean);
         let c = mixc(mixc(rock[1], rock[2], deep), rock[0], lit);
@@ -1424,7 +1425,14 @@ impl World {
 /// A sheet with places and somebody who stands in each.
 pub fn places(which: &[String], hour: &str, season: &str, weather: &str, turn: f32, seed: i32) -> Art {
     use crate::person::{Person, Pose};
-    let all: Vec<&str> = PLACES.into_iter().filter(|n| which.is_empty() || which.iter().any(|w| w == n)).collect();
+    let which: Vec<&str> = which.iter().flat_map(|w| w.split(',')).map(str::trim).filter(|w| !w.is_empty()).collect();
+    let asked = which.iter().map(|w| ("place", *w, &PLACES[..]));
+    for (what, name, all) in asked.chain([("hour", hour, &HOURS[..]), ("season", season, &SEASONS[..]), ("weather", weather, &WEATHERS[..])]) {
+        if !all.contains(&name) {
+            crate::film::stop(&format!("there is no {what} called \"{name}\", only: {}", all.join(", ")));
+        }
+    }
+    let all: Vec<&str> = PLACES.into_iter().filter(|n| which.is_empty() || which.contains(n)).collect();
     let across = if all.len() < 3 { all.len().max(1) } else { 3 };
     let scale = if all.len() == 1 { 0.7 } else { 0.42 };
     let (w, h) = (1920.0, 1080.0);

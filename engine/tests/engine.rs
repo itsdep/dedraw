@@ -520,16 +520,17 @@ fn a_tune_ends_on_its_beat_and_the_room_is_even() {
     }
 }
 
-/// The start film in its own folder, built once for all the tests below. `Clear` has no background.
+/// The start film in its own folder, built once for all the tests below. `Clear` has no background, `Broken` one frame that cannot be painted.
 #[derive(Clone, Copy)]
 enum Kind {
     Start,
     Clear,
+    Broken,
 }
 fn folder(kind: Kind) -> &'static std::path::Path {
-    static DIRS: [std::sync::OnceLock<std::path::PathBuf>; 2] = [const { std::sync::OnceLock::new() }; 2];
+    static DIRS: [std::sync::OnceLock<std::path::PathBuf>; 3] = [const { std::sync::OnceLock::new() }; 3];
     DIRS[kind as usize].get_or_init(|| {
-        let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(["My film", "See through"][kind as usize]);
+        let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(["My film", "See through", "Broken"][kind as usize]);
         let _ = std::fs::remove_dir_all(&dir);
         let new = Command::new(env!("CARGO_BIN_EXE_dedraw")).arg("new").arg(&dir).arg("540x960").output().unwrap();
         assert!(new.status.success(), "{}", String::from_utf8_lossy(&new.stderr));
@@ -538,6 +539,12 @@ fn folder(kind: Kind) -> &'static std::path::Path {
             let text = std::fs::read_to_string(&main).unwrap();
             assert!(text.contains("set(&mut a);"));
             std::fs::write(main, format!("#![allow(dead_code)]\n{}", text.replace("set(&mut a);", "a.track();").replacen("//!", "//", 1))).unwrap();
+        }
+        if let Kind::Broken = kind {
+            let main = dir.join("src/main.rs");
+            let text = std::fs::read_to_string(&main).unwrap();
+            assert!(text.contains("|t, scale| {"));
+            std::fs::write(main, text.replacen("|t, scale| {", "|t, scale| {\nassert!((t - 1.0).abs() > 0.001, \"this frame is broken\");", 1)).unwrap();
         }
         dir
     })
@@ -692,10 +699,101 @@ fn mistakes_get_an_answer_and_not_a_crash() {
         &["render", "x.mp4", "1", "3", "2"],
         &["render", "x.mp4", "--music", "no.mp3"],
         &["frame", "1", "--look"],
+        &["frame", "1", "x.png", "0"],
+        &["render", "x.mp4", "-1"],
+        &["render", "x.mp4", "1", "nan"],
     ] {
         let (ok, text) = ask(words);
         assert!(!ok && text.contains("error: ") && !text.contains("panicked"), "{words:?}: {text}");
     }
+    let away = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"));
+    for words in [
+        &["new", "no film", "640"][..],
+        &["new", "no film", "0x0"],
+        &["places", "nowhere", "no.png"],
+        &["places", "no.png", "--hour", "noon"],
+        &["things", "no.png", "car", "--turn", "left"],
+        &["things", "no.png", "car", "--lok", "clay"],
+        &["things", "no.png", "car", "--look", "anime"],
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_dedraw")).current_dir(away).args(words).output().unwrap();
+        let text = String::from_utf8_lossy(&out.stderr);
+        assert!(!out.status.success() && text.contains("error: ") && !text.contains("panicked"), "{words:?}: {text}");
+    }
+    assert!(!away.join("no film").exists());
+}
+
+/// One frame of many breaks off: the others wait for it, and once they waited for ever.
+#[test]
+fn a_broken_frame_ends_the_film_and_does_not_hang_it() {
+    ask_of(Kind::Broken, &["help"]);
+    for words in [&["render", "x.mp4", "0.1"][..], &["check"], &["sheet", "x.png", "301", "0", "5"]] {
+        let (send, done) = std::sync::mpsc::channel();
+        std::thread::spawn(move || send.send(ask_of(Kind::Broken, words)));
+        let (ok, text) = done.recv_timeout(std::time::Duration::from_secs(60)).unwrap_or_else(|_| panic!("{words:?} hangs"));
+        assert!(!ok && text.contains("this frame is broken"), "{words:?}: {text}");
+    }
+}
+
+#[test]
+fn a_colour_may_be_short() {
+    assert_eq!(hex("#fff"), [1.0; 3]);
+    assert_eq!(hex("#1a8"), hex("#11aa88"));
+    assert!(std::panic::catch_unwind(|| hex("#ff8800cc")).is_err());
+}
+
+#[test]
+fn a_step_of_no_length_is_a_step() {
+    assert_eq!([0.9, 1.0, 1.1].map(|x| smooth(1.0, 1.0, x)), [0.0, 1.0, 1.0]);
+    assert_eq!(line(&[p(3.0, 4.0)]).at(0.5), p(3.0, 4.0));
+}
+
+/// A film may change its look on the way: a layer in one look over a sheet in another.
+#[test]
+fn a_layer_in_another_look_can_be_laid() {
+    for (below, above) in [("engraving", "cartoon"), ("cartoon", "engraving"), ("engraving", "engraving")] {
+        let mut a = Art::styled(look(below), 60, 60, 1.0);
+        let mut b = Art::styled(look(above), 60, 60, 1.0);
+        b.track();
+        b.paint(&oval(p(30.0, 30.0), 20.0, 20.0), &Mat::new("#e86040"));
+        let bare = a.px[30 * 60 + 30];
+        a.lay(&b);
+        a.lay_at(&b, |q| q);
+        assert_ne!(a.px[30 * 60 + 30], bare, "{above} over {below}");
+    }
+}
+
+/// The Cyrillic soft sign has no sound: as a word of its own it had no time either, and its caption was gone.
+#[test]
+fn a_word_without_a_sound_has_its_time() {
+    let talk = Talk::words("The letter \u{44c} is soft.", 0.0);
+    assert!(talk.text.windows(2).all(|w| w[0].0 <= w[0].1 && w[0].1 <= w[1].0 + 0.001), "{:?}", talk.text);
+    assert_eq!(talk.line(talk.text[4].0, 60).unwrap().words.len(), 5);
+}
+
+/// A noise that began before the film was once heard as a whole at its first moment, a voice then came too late for its lips.
+#[test]
+fn what_began_before_the_film_is_heard_from_its_middle() {
+    let peak = |s: &Sound| s.wave[0].iter().position(|v| *v != 0.0).map(|i| i as f32 / RATE);
+    let mut s = Sound::new(2.0);
+    s.make(-1.0, 0.5, 0.0, 0.0, |_, _| 1.0);
+    assert_eq!(peak(&s), None);
+    s.make(-1.0, 1.5, 0.0, 0.0, |t, _| if t > 1.2 { 1.0 } else { 0.0 });
+    assert!((peak(&s).unwrap() - 0.2).abs() < 0.001);
+    let mut s = Sound::around(2.0);
+    s.make(-0.5, 0.2, 0.0, 0.0, |_, _| 1.0);
+    assert!((peak(&s).unwrap() - 1.5).abs() < 0.001);
+}
+
+/// A sample that is not a number went round in the room for ever: after it the whole film was silent.
+#[test]
+fn a_broken_noise_does_not_silence_the_film() {
+    let mut s = Sound::new(3.0);
+    s.play(Voice::Piano, 0.1, "A4", 1.0, 0.8, 0.0);
+    s.make(0.5, 0.2, 0.0, 0.3, |t, _| (t - 0.1).sqrt());
+    s.play(Voice::Piano, 1.5, "C5", 1.0, 0.8, 0.0);
+    let w = s.mix();
+    assert!(w.iter().flatten().all(|v| v.is_finite()) && loud(&w[0], 1.6, 2.2) > 0.01);
 }
 
 #[test]

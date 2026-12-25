@@ -66,6 +66,6 @@ fn ffmpeg_is_found_where_winget_leaves_it() {
     assert_eq!(find("nosuchtool", &[], None, Some(&at)), Some(bin.join(&name)));
     // what the PATH knows comes first
     std::fs::write(at.join(&name), "").unwrap();
-    assert_eq!(find("nosuchtool", &[at.clone()], None, Some(&at)), Some(at.join(&name)));
+    assert_eq!(find("nosuchtool", std::slice::from_ref(&at), None, Some(&at)), Some(at.join(&name)));
     std::fs::remove_dir_all(&at).unwrap();
 }

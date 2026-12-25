@@ -526,6 +526,14 @@ fn told(row: &[Letter], place: &[(usize, usize)], names: Vec<String>) -> Vec<Wor
             out[w].1 = out[w].1.max(*b as f32 * STEP);
         }
     }
+    // a word nobody can say, a lone sign: it comes with the end of the one before
+    let mut end = 0.0;
+    for w in &mut out {
+        if w.0 == f32::MAX {
+            (w.0, w.1) = (end, end);
+        }
+        end = w.1;
+    }
     out
 }
 

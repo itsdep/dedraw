@@ -429,9 +429,19 @@ impl Sound {
     /// Mix in a sound. `pan` -1 left .. 1 right, `room` how much of it comes back from the walls.
     pub(crate) fn put(&mut self, at: f32, w: &[f32], gain: f32, pan: f32, room: f32) {
         self.count += 1;
-        let s = seconds(at);
+        // what began before the film is heard from its middle on; the few milliseconds by which a hand is early do not count
+        let early = at < -0.05;
+        let w = if early && !self.ring { w.get(seconds(-at)..).unwrap_or(&[]) } else { w };
         let n = self.wave[0].len();
+        let s = if early && self.ring { seconds(at.rem_euclid((n as f32 / RATE).max(1e-3))) } else { seconds(at) };
         let a = (pan.clamp(-1.0, 1.0) + 1.0) * PI / 4.0;
+        // one of them would go round in the room for ever and silence everything after it
+        if n == 0 || !(gain * room * a).is_finite() || w.iter().any(|v| !v.is_finite()) {
+            if n > 0 {
+                eprintln!("warning: the sound at {at:.2} s has samples that are not a number (NaN or infinite), it is left out");
+            }
+            return;
+        }
         for (z, g) in [(0, a.cos()), (1, a.sin())] {
             for (i, v) in w.iter().enumerate() {
                 let k = if self.ring { (s + i) % n } else { s + i };
@@ -480,7 +490,7 @@ impl Sound {
         let mut t = 0.0f32;
         for (i, w) in notes.split_whitespace().filter(|w| *w != "|").enumerate() {
             let (n, l) = w.split_once(':').unwrap_or((w, "1"));
-            let l: f32 = l.parse().unwrap_or_else(|_| panic!("a note like A4:1 or A4:.5, not {w}"));
+            let l: f32 = l.parse().ok().filter(|l: &f32| l.is_finite() && *l >= 0.0).unwrap_or_else(|| panic!("a note like A4:1 or A4:.5, not {w}"));
             if n != "-" {
                 // nobody plays like a clock: strong beats a little louder, every note a little off
                 let strong = if (t % 2.0).abs() < 0.01 {

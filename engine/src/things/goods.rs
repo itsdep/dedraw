@@ -826,7 +826,7 @@ pub fn pumpkin(t: &Prop) -> Solid {
         let v = |x: f32, y: f32| p(180.0 + x, 280.0 + y);
         a.obj(&f.shape(&tube(&line(&[v(0.0, -205.0), v(6.0, -240.0), v(34.0, -266.0)]), |u| 26.0 - 6.0 * u)), &Mat::new("#6a8a44").round(9.0 * f.k), 5.0);
         for (x, w) in [(-104.0, 58.0), (104.0, 58.0), (-60.0, 66.0), (60.0, 66.0), (0.0, 68.0)] {
-            a.obj(&f.shape(&oval(v(x, -106.0), w, 108.0 - (x as f32).abs() * 0.12)), &m, 5.0);
+            a.obj(&f.shape(&oval(v(x, -106.0), w, 108.0 - x.abs() * 0.12)), &m, 5.0);
         }
         let inside = Mat::of(mixc(hex("#4a2430"), hex("#ffdf6c"), lit)).round(6.0 * f.k).glow(0.6 * lit);
         for s in [vec![v(-84.0, -112.0), v(-52.0, -160.0), v(-24.0, -112.0)], vec![v(84.0, -112.0), v(52.0, -160.0), v(24.0, -112.0)], vec![v(-12.0, -84.0), v(0.0, -106.0), v(12.0, -84.0)], vec![v(-98.0, -78.0), v(-60.0, -62.0), v(-46.0, -48.0), v(-34.0, -58.0), v(0.0, -52.0), v(16.0, -40.0), v(30.0, -55.0), v(60.0, -62.0), v(98.0, -78.0), v(74.0, -34.0), v(42.0, -18.0), v(26.0, -30.0), v(10.0, -14.0), v(-40.0, -18.0), v(-74.0, -34.0)]] {
@@ -911,7 +911,7 @@ pub fn ball(t: &Prop) -> Solid {
     let (m, spot) = (Mat::of(t.c("#f6f2ea")).round(60.0).rough(0.1), t.d("#33304a"));
     let r = 72.0;
     // the twelve patches sit where a ball has its corners
-    let g = 1.618_034f32;
+    let g = (1.0 + 5f32.sqrt()) / 2.0;
     let mut at: Vec<[f32; 3]> = vec![];
     for a in [-1.0f32, 1.0] {
         for b in [-g, g] {

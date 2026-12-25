@@ -414,7 +414,7 @@ impl Person {
                 });
                 a.clip(body, |a| a.form(&all, m, Some((l.way[0], mix2(l.way[0], l.way[1], 0.75)))));
                 // the edge of the thigh is a crease in the fur, open above
-                let c = mixc(m.deep, a.side(&m), 0.5);
+                let c = mixc(m.deep, a.side(m), 0.5);
                 let [x, y] = sides(&way, wide);
                 a.clip(body, |a| {
                     a.fade(1.0 - smooth(0.3, 0.7, l.low), |a| {
@@ -445,7 +445,7 @@ impl Person {
         // socks
         a.clip(&paw, |a| a.form(&[&paw], &k.pale.round(14.0), Some((p(c[0], c[1] - 24.0), p(c[0], c[1] - 6.0)))));
         for x in [-0.34f32, 0.3] {
-            a.pen(&line(&[p(c[0] + r * x, c[1] + 2.0), p(c[0] + r * x * 1.08, c[1] + 15.0)]), w * 0.6, mixc(m.deep, a.side(&m), 0.5));
+            a.pen(&line(&[p(c[0] + r * x, c[1] + 2.0), p(c[0] + r * x * 1.08, c[1] + 15.0)]), w * 0.6, mixc(m.deep, a.side(m), 0.5));
         }
     }
     /// Light belly and chest, stripes over the back.

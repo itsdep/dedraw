@@ -16,6 +16,47 @@ fn way(film: &Path, engine: &str) -> String {
     up.chain(down).collect::<Vec<_>>().join("/")
 }
 
+/// What stands behind `things` and `places`: names, one picture, flags with a value.
+struct Words {
+    names: Vec<String>,
+    picture: Option<String>,
+    flags: Vec<(String, String)>,
+}
+impl Words {
+    fn of(arg: &[String], known: &[&str]) -> Words {
+        let mut o = Words { names: vec![], picture: None, flags: vec![] };
+        let mut arg = arg.iter();
+        while let Some(a) = arg.next() {
+            if a.starts_with("--") {
+                if !known.contains(&a.as_str()) {
+                    wrong(&format!("there is no {a} here, only {}", known.join(", ")));
+                }
+                let Some(v) = arg.next() else { wrong(&format!("{a} needs a value")) };
+                o.flags.push((a.clone(), v.clone()));
+            } else if a.ends_with(".png") {
+                o.picture = Some(a.clone());
+            } else {
+                o.names.push(a.clone());
+            }
+        }
+        o
+    }
+    fn get<'a>(&'a self, flag: &str, or: &'a str) -> &'a str {
+        self.flags.iter().find(|f| f.0 == flag).map_or(or, |f| &f.1)
+    }
+    fn num(&self, flag: &str, or: f32) -> f32 {
+        let read = |v: &str| v.parse().ok().filter(|v: &f32| v.is_finite());
+        self.flags.iter().find(|f| f.0 == flag).map_or(or, |f| read(&f.1).unwrap_or_else(|| wrong(&format!("{flag} takes a number, not \"{}\"", f.1))))
+    }
+    fn out<'a>(&'a self, or: &'a str) -> &'a str {
+        self.picture.as_deref().unwrap_or(or)
+    }
+}
+fn wrong(text: &str) -> ! {
+    eprintln!("error: {text}");
+    std::process::exit(1)
+}
+
 fn main() {
     let arg: Vec<String> = std::env::args().skip(1).collect();
     match arg.first().map(|s| s.as_str()) {
@@ -25,11 +66,13 @@ fn main() {
                 eprintln!("{} already has a film", dir.display());
                 std::process::exit(1);
             }
-            let (w, h) = arg
-                .get(2)
-                .and_then(|s| s.split_once('x'))
-                .and_then(|(a, b)| Some((a.parse::<usize>().ok()?, b.parse::<usize>().ok()?)))
-                .unwrap_or((1920, 1080));
+            let size = |s: &String| {
+                let (a, b) = s.split_once(['x', 'X'])?;
+                Some((a.parse().ok()?, b.parse().ok()?)).filter(|(w, h)| (16..=16384).contains(w) && (16..=16384).contains(h))
+            };
+            let (w, h): (usize, usize) = arg.get(2).map_or((1920, 1080), |s| {
+                size(s).unwrap_or_else(|| wrong(&format!("the size is two numbers like 1080x1920, not \"{s}\"")))
+            });
             let name: String = dir
                 .file_name()
                 .map_or("film".into(), |n| n.to_string_lossy().to_lowercase())
@@ -62,23 +105,14 @@ fn main() {
             }
         }
         Some("things") => {
-            let opt = |n: &str| arg.iter().position(|a| a == n).and_then(|i| arg.get(i + 1));
-            let num = |n: &str, d: f32| opt(n).and_then(|v| v.parse().ok()).unwrap_or(d);
-            let end = arg.iter().position(|a| a.starts_with("--")).unwrap_or(arg.len());
-            let out = arg.get(1).filter(|a| a.ends_with(".png")).cloned().unwrap_or("things.png".into());
-            let which: Vec<String> = arg[1..end].iter().filter(|a| !a.ends_with(".png")).cloned().collect();
-            let look = dedraw::look(opt("--look").map_or("painted", |s| s.as_str()));
-            dedraw::save(&dedraw::catalog(&which, look, num("--turn", 0.5), num("--above", 0.22)), &out);
+            let a = Words::of(&arg[1..], &["--look", "--turn", "--above"]);
+            dedraw::save(&dedraw::catalog(&a.names, dedraw::look(a.get("--look", "painted")), a.num("--turn", 0.5), a.num("--above", 0.22)), a.out("things.png"));
         }
         Some("places") => {
-            let opt = |n: &str| arg.iter().position(|a| a == n).and_then(|i| arg.get(i + 1)).cloned();
-            let end = arg.iter().position(|a| a.starts_with("--")).unwrap_or(arg.len());
-            let out = arg.get(1).filter(|a| a.ends_with(".png")).cloned().unwrap_or("places.png".into());
-            let which: Vec<String> = arg[1..end].iter().filter(|a| !a.ends_with(".png")).cloned().collect();
-            dedraw::set_look(dedraw::look(&opt("--look").unwrap_or("painted".into())));
-            let num = |n: &str, d: f32| opt(n).and_then(|v| v.parse().ok()).unwrap_or(d);
-            let (h, s, w) = (opt("--hour").unwrap_or("day".into()), opt("--season").unwrap_or("summer".into()), opt("--weather").unwrap_or("clear".into()));
-            dedraw::save(&dedraw::places(&which, &h, &s, &w, num("--turn", 0.0), num("--seed", 1.0) as i32), &out);
+            let a = Words::of(&arg[1..], &["--look", "--hour", "--season", "--weather", "--turn", "--seed"]);
+            dedraw::set_look(dedraw::look(a.get("--look", "painted")));
+            let (h, s, w) = (a.get("--hour", "day"), a.get("--season", "summer"), a.get("--weather", "clear"));
+            dedraw::save(&dedraw::places(&a.names, h, s, w, a.num("--turn", 0.0), a.num("--seed", 1.0) as i32), a.out("places.png"));
         }
         Some("doctor") => {
             let ok = dedraw::tool("ffmpeg").arg("-version").output().is_ok_and(|o| o.status.success());

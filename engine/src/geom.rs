@@ -11,7 +11,11 @@ pub fn lerp(a: f32, b: f32, u: f32) -> f32 {
 pub fn clamp01(x: f32) -> f32 {
     x.clamp(0.0, 1.0)
 }
+/// From 0 at `a` to 1 at `b`, softly at both ends.
 pub fn smooth(a: f32, b: f32, x: f32) -> f32 {
+    if a == b {
+        return if x < a { 0.0 } else { 1.0 }; // no time at all: a step, not 0 by 0
+    }
     let u = clamp01((x - a) / (b - a));
     u * u * (3.0 - 2.0 * u)
 }
@@ -131,7 +135,7 @@ fn spline(pts: &[P], closed: bool) -> Vec<P> {
         }
     }
     if !closed {
-        out.push(pts[n as usize - 1]);
+        out.extend(pts.last());
     }
     out
 }
@@ -242,7 +246,6 @@ pub fn cut(pts: &[P], wob: f32, seed: i32) -> Shape {
 pub fn board(x: f32, y: f32, w: f32, h: f32, wob: f32, seed: i32) -> Shape {
     cut(&[[x, y], [x + w, y], [x + w, y + h], [x, y + h]], wob, seed)
 }
-/// A rectangle with round corners: phones, cards, screens, buttons.
 /// A speech bubble: `w` x `h` around `mid`, its tail ends at `tip`.
 pub fn bubble(mid: P, w: f32, h: f32, tip: P) -> Shape {
     let (rx, ry) = (w / 2.0, h / 2.0);
@@ -283,6 +286,7 @@ pub fn burst(mid: P, r: f32, n: usize, seed: i32) -> Shape {
         .collect();
     cut(&pts, 0.0, seed)
 }
+/// A rectangle with round corners: phones, cards, screens, buttons.
 pub fn card(x: f32, y: f32, w: f32, h: f32, r: f32) -> Shape {
     let r = r.min(w / 2.0).min(h / 2.0);
     let at = |x: f32, y: f32| oval(p(x, y), r, r).pts;
@@ -505,6 +509,9 @@ impl Shape {
         self.at_share(u, &along(&self.pts))
     }
     fn at_share(&self, u: f32, at: &[f32]) -> P {
+        if at.len() < 2 {
+            return self.pts.first().copied().unwrap_or(p(0.0, 0.0));
+        }
         let u = clamp01(u);
         let i = at.partition_point(|v| *v < u).clamp(1, at.len() - 1);
         mix2(self.pts[i - 1], self.pts[i], clamp01((u - at[i - 1]) / (at[i] - at[i - 1]).max(1e-9)))

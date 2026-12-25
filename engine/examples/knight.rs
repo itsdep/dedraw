@@ -308,7 +308,7 @@ fn moustache(a: &mut Art, who: &Person, q: &Pose, t: f32) {
             let (tip, z) = who.around_head(q, s * 0.7, 36.0 + twitch, 126.0);
             a.fade(smooth(-0.8, -0.5, z), |a| {
                 let d = p(tip[0] - m[0], tip[1] - m[1]);
-                let at = |x: f32, y: f32| p(m[0] + d[0] * x + 0.35 * y.min(0.0) * d[0].signum() * -1.0 * smooth(0.0, 60.0, d[0].abs()), m[1] + d[1] * x + y);
+                let at = |x: f32, y: f32| p(m[0] + d[0] * x + -0.35 * y.min(0.0) * d[0].signum() * smooth(0.0, 60.0, d[0].abs()), m[1] + d[1] * x + y);
                 a.obj(&blob(&[at(-0.06, -9.0), at(0.4, -16.0), at(0.82, -8.0), at(1.02, -42.0), at(1.02, -42.0), at(1.16, 2.0), at(0.7, 25.0), at(0.25, 20.0), at(-0.06, 9.0)]), &hair, 4.0);
             });
         }
@@ -760,7 +760,7 @@ fn dragon(b: f32) -> Dragon {
         base: p(base[0], base[1] + drop),
         size,
         head: p(head[0] + bob[0], head[1] + bob[1] + drop),
-        turn: 0.12 + 0.2 * chase * (1.0 - down) - 0.25 * smooth(PULL, PULL + 0.3, b) * (1.0 - down) + 0.3 * achoo * size.min(1.0).max(0.6) - 0.2 * roar * (1.0 - chase),
+        turn: 0.12 + 0.2 * chase * (1.0 - down) - 0.25 * smooth(PULL, PULL + 0.3, b) * (1.0 - down) + 0.3 * achoo * size.clamp(0.6, 1.0) - 0.2 * roar * (1.0 - chase),
         open: lerp(roar, bite, hunt).max(gasp).max(0.6 * achoo.max(0.0)),
         wide: smooth(PULL, PULL + 0.15, b) * smooth(SNEEZE + 1.0, SNEEZE, b),
         look: if b < PULL { p(0.6, 0.5) } else { p(0.7, -0.1) },

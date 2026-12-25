@@ -2,8 +2,15 @@
 use crate::{geom::*, look::*, raster::*};
 
 pub type C = [f32; 3];
+/// "#e8603f", or short "#fff".
 pub fn hex(s: &str) -> C {
-    let v = u32::from_str_radix(s.trim_start_matches('#'), 16).expect("a colour like #e8603f");
+    let short = s.trim_start_matches('#');
+    let v = u32::from_str_radix(short, 16).ok().and_then(|v| match short.len() {
+        6 => Some(v),
+        3 => Some(((v >> 8 & 15) << 16 | (v >> 4 & 15) << 8 | (v & 15)) * 17),
+        _ => None,
+    });
+    let v = v.unwrap_or_else(|| panic!("a colour like #e8603f, not {s:?}"));
     [(v >> 16 & 255) as f32 / 255.0, (v >> 8 & 255) as f32 / 255.0, (v & 255) as f32 / 255.0]
 }
 pub fn mixc(a: C, b: C, u: f32) -> C {
@@ -565,9 +572,10 @@ impl Art {
             *d = mixc(*d, c, v[3]);
         }
     }
-    /// Lay the tracked part of another sheet over this one.
+    /// Lay the tracked part of another sheet over this one, which is as large.
     pub fn lay(&mut self, o: &Art) {
         let Some(v) = &o.cover else { panic!("lay() needs a sheet with track()") };
+        assert!((o.w, o.h) == (self.w, self.h), "lay() needs a sheet of the same size, {}x{} and not {}x{}: lay_at() takes any", self.w, self.h, o.w, o.h);
         for i in 0..self.px.len() {
             let c = v[i];
             if c != [0.0; 4] {
@@ -582,8 +590,9 @@ impl Art {
                 }
                 if c[3] > 0.5 {
                     self.body[i] = o.body[i];
-                    if !self.grain.is_empty() {
-                        self.grain[i] = o.grain[i];
+                    // a sheet in another look has no lines of an engraving
+                    if let (Some(d), Some(g)) = (self.grain.get_mut(i), o.grain.get(i)) {
+                        *d = *g;
                     }
                 }
             }
@@ -656,8 +665,8 @@ impl Art {
                 if c[3] * a > 0.5 {
                     let n = (j.clamp(0, h - 1) * w + i.clamp(0, w - 1)) as usize;
                     self.body[k] = o.body[n];
-                    if !self.grain.is_empty() {
-                        self.grain[k] = o.grain[n];
+                    if let (Some(d), Some(g)) = (self.grain.get_mut(k), o.grain.get(n)) {
+                        *d = *g;
                     }
                 }
             }
@@ -1279,6 +1288,9 @@ impl Art {
     pub fn bloom(&mut self, from: f32, r: f32, a: f32) {
         let (from, a) = if self.style.shade == Shade::Neon { (0.3, 1.1) } else { (from, a * self.style.glow) };
         let (w, h) = (self.w / 4, self.h / 4);
+        if w < 2 || h < 2 {
+            return;
+        }
         let k = (r * self.view.scale() / 4.0).max(1.0) as usize;
         for z in 0..3 {
             let mut v = vec![0f32; w * h];

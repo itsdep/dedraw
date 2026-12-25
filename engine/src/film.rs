@@ -11,6 +11,7 @@ use crate::{
 use std::{
     collections::BTreeMap,
     io::Write,
+    path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
@@ -30,9 +31,29 @@ pub struct Film {
 /// While `check` compares frames the grain of the paper stands still, or it would hide that nothing moves.
 pub(crate) static STILL: AtomicBool = AtomicBool::new(false);
 
+static LITTER: Mutex<Vec<PathBuf>> = Mutex::new(vec![]);
+fn sweep(f: &Path) {
+    let _ = if f.is_dir() { std::fs::remove_dir_all(f) } else { std::fs::remove_file(f) };
+}
+/// A file or folder for a short time: it goes when this goes, also when a frame breaks off or the program stops.
+struct Brief(PathBuf);
+impl Brief {
+    fn new(name: String) -> Brief {
+        let f = std::env::temp_dir().join(name);
+        LITTER.lock().unwrap_or_else(|e| e.into_inner()).push(f.clone());
+        Brief(f)
+    }
+}
+impl Drop for Brief {
+    fn drop(&mut self) {
+        sweep(&self.0);
+    }
+}
+
 /// Say what is wrong and leave. For mistakes of the person at the keyboard, not of the program.
 pub(crate) fn stop(text: &str) -> ! {
     eprintln!("error: {text}");
+    LITTER.lock().unwrap_or_else(|e| e.into_inner()).iter().for_each(|f| sweep(f));
     std::process::exit(1)
 }
 
@@ -103,7 +124,6 @@ fn stamp(out: &mut Art, font: &Font, t: f32, (x, y): (usize, usize)) {
     out.words(font, &label, p(x + wide / 2.0, y + 17.0), size, [1.0; 3]);
     out.style = look;
 }
-/// How different two frames are, 0..1.
 /// A side of the picture where nothing was painted: a strip as black as the empty canvas, while the picture beside it is not.
 fn bare_edge(a: &Art) -> Option<&'static str> {
     let (w, h) = (a.w, a.h);
@@ -139,6 +159,7 @@ fn an_unpainted_strip_is_found() {
     assert_eq!(painted(-9.0, -9.0, 220.0, 305.0), Some("bottom"));
     assert_eq!(painted(80.0, 120.0, 40.0, 60.0), None, "a black picture with something in the middle is meant so");
 }
+/// How different two frames are, 0..1.
 fn differ(a: &Art, b: &Art) -> f32 {
     let on = |a: &Art, i: usize| a.clear.as_ref().map_or(1.0, |c| c[i]);
     let one = |i: usize| (0..3).map(|z| (a.px[i][z] * on(a, i) - b.px[i][z] * on(b, i)).abs()).sum::<f32>() / 3.0 + (on(a, i) - on(b, i)).abs();
@@ -155,7 +176,7 @@ enum Under {
 }
 impl Under {
     fn new(what: &str, at: f32) -> Under {
-        let hexed = what.strip_prefix('#').filter(|h| h.len() == 6 && h.chars().all(|c| c.is_ascii_hexdigit()));
+        let hexed = what.strip_prefix('#').filter(|h| [3, 6].contains(&h.len()) && h.chars().all(|c| c.is_ascii_hexdigit()));
         match hexed {
             Some(c) => Under::Color(hex(c)),
             None if what == "checks" => Under::Checks,
@@ -272,7 +293,16 @@ impl Ask {
         self.words.get(i).map(|s| s.as_str())
     }
     fn num(&self, i: usize, or: f32) -> f32 {
-        self.get(i).map_or(or, |s| s.parse().unwrap_or_else(|_| stop(&format!("a number was expected, not \"{s}\""))))
+        let read = |s: &str| s.parse().ok().filter(|v: &f32| v.is_finite());
+        self.get(i).map_or(or, |s| read(s).unwrap_or_else(|| stop(&format!("a number was expected, not \"{s}\""))))
+    }
+    /// How large the picture gets: 1 is the size the film says.
+    fn scale(&self, i: usize) -> f32 {
+        let s = self.num(i, 1.0);
+        if s <= 0.0 {
+            stop(&format!("the scale is a number above 0, not {s}: 1 is the full size, 0.5 half of it"));
+        }
+        s
     }
 }
 
@@ -330,7 +360,7 @@ impl Film {
             a
         };
         match ask.get(0) {
-            Some("frame") => save(&shown(ask.num(1, 0.0), ask.num(3, 1.0), None), ask.get(2).unwrap_or("frame.png")),
+            Some("frame") => save(&shown(ask.num(1, 0.0), ask.scale(3), None), ask.get(2).unwrap_or("frame.png")),
             Some("zoom") => me.zoom(&ask, |t, scale| shown(t, scale, None)),
             Some("sheet") => me.sheet(&ask, |t, scale| shown(t, scale, Some(Under::Checks))),
             Some("looks") => me.looks(&ask, over.as_deref().unwrap_or("checks"), at, &speech),
@@ -464,8 +494,9 @@ impl Film {
         let (t, path) = (ask.num(1, self.seconds / 2.0).to_string(), ask.get(2).unwrap_or("looks.png"));
         let me = std::env::current_exe().unwrap_or_else(|_| stop("the program does not know where it is"));
         folder_of(path);
-        let dir = std::env::temp_dir().join(format!("dedraw-looks-{}", std::process::id()));
-        if std::fs::create_dir_all(&dir).is_err() {
+        let brief = Brief::new(format!("dedraw-looks-{}", std::process::id()));
+        let dir = &brief.0;
+        if std::fs::create_dir_all(dir).is_err() {
             stop("no room for temporary pictures");
         }
         let s = (1280.0 / self.width.max(self.height) as f32).to_string(); // fine hatching needs room
@@ -496,7 +527,6 @@ impl Film {
             .arg(dir.join("%02d.png"))
             .args(["-vf", tile, "-frames:v", "1", "-update", "1", path])
             .status();
-        let _ = std::fs::remove_dir_all(&dir);
         if !ok.is_ok_and(|s| s.success()) {
             stop(&format!("ffmpeg could not write {path}"));
         }
@@ -553,7 +583,7 @@ impl Film {
                 if let Some(l) = &last {
                     change.push(differ(l, &a));
                 }
-                if i / step % (n / 5).max(1) == 1 {
+                if i / step % (n / 5).max(2) == 1 {
                     keep.push((i / step, a.clone()));
                 }
                 last = Some(a);
@@ -695,7 +725,7 @@ impl Film {
         sound: impl Fn() -> Option<Sound>,
     ) {
         let path = ask.get(1).unwrap_or("video.mp4");
-        let (s, fps) = (ask.num(2, 1.0), self.fps as f32);
+        let (s, fps) = (ask.scale(2), self.fps as f32);
         let first = (ask.num(3, 0.0) * fps).round() as usize;
         let end = (ask.num(4, self.seconds).min(self.seconds) * fps).round() as usize;
         if end <= first {
@@ -705,7 +735,8 @@ impl Film {
         let long = n as f32 / fps;
         let kind = path.rsplit('.').next().unwrap_or("").to_lowercase();
         folder_of(path);
-        let wav = std::env::temp_dir().join(format!("dedraw-{}.wav", std::process::id()));
+        let brief = Brief::new(format!("dedraw-{}.wav", std::process::id()));
+        let wav = &brief.0;
         let mut ear = None;
         let mut fade = true;
         if let Some(m) = music {
@@ -717,15 +748,11 @@ impl Film {
             if let Some(s) = sound() {
                 // a whole film that runs in a circle goes on where it began
                 fade = !(s.ring && first == 0 && end == (self.seconds * fps).round() as usize);
-                if std::fs::write(&wav, heard(&s)).is_ok() {
+                if std::fs::write(wav, heard(&s)).is_ok() {
                     ear = Some(wav.to_string_lossy().to_string());
                 }
             }
         }
-        let quit = |text: &str| -> ! {
-            let _ = std::fs::remove_file(&wav);
-            stop(text)
-        };
         let holds = matches!(kind.as_str(), "mov" | "webm" | "gif"); // these can be see-through
         let (file, below) = match &under {
             Some(Under::File(f, at)) => (Some((f.clone(), at + from)), None),
@@ -753,16 +780,16 @@ impl Film {
                         say!("{path} cannot be see-through, so the film lies on grey. Take .mov or .webm, or lay it over something with --over");
                     }
                     if !clear && file.is_some() {
-                        quit("--over is for a film without a background: call a.track() on the sheet before anything is painted, and paint no background");
+                        stop("--over is for a film without a background: call a.track() on the sheet before anything is painted, and paint no background");
                     }
                     let job = Job { path, kind: &kind, size: (w, h), fps: self.fps, long, from, clear: open, file: file.clone(), ear: ear.clone(), fade };
                     (ffmpeg(&job.words().iter().map(|s| s.as_str()).collect::<Vec<_>>()), clear)
                 });
                 if *was != clear {
-                    quit("some frames have a background and some have none: call a.track() in all of them or in none");
+                    stop("some frames have a background and some have none: call a.track() in all of them or in none");
                 }
                 if f.stdin.as_mut().unwrap().write_all(&data).is_err() {
-                    quit(&format!("ffmpeg could not write {path}"));
+                    stop(&format!("ffmpeg could not write {path}"));
                 }
                 if (i + 1) % 60 == 0 || i + 1 == n {
                     eprintln!("{}/{n}  {:.0} s", i + 1, start.elapsed().as_secs_f32());
@@ -772,9 +799,8 @@ impl Film {
         let (mut f, _) = out.unwrap();
         drop(f.stdin.take());
         if !f.wait().is_ok_and(|s| s.success()) {
-            quit(&format!("ffmpeg could not write {path}"));
+            stop(&format!("ffmpeg could not write {path}"));
         }
-        let _ = std::fs::remove_file(&wav);
         say!("{path}");
     }
 
@@ -783,25 +809,41 @@ impl Film {
         let cores = std::thread::available_parallelism().map_or(4, |c| c.get()).min(n);
         let next = AtomicUsize::new(0);
         let written = (Mutex::new(0usize), Condvar::new());
+        let broken = AtomicBool::new(false);
+        /// If one frame panics nobody waits for it any more.
+        struct Fall<'a>(&'a AtomicBool, &'a (Mutex<usize>, Condvar));
+        impl Drop for Fall<'_> {
+            fn drop(&mut self) {
+                if std::thread::panicking() {
+                    let _lock = self.1 .0.lock();
+                    self.0.store(true, Ordering::Relaxed);
+                    self.1 .1.notify_all();
+                }
+            }
+        }
         let (tx, rx) = mpsc::channel();
         std::thread::scope(|s| {
             for _ in 0..cores {
-                let (tx, next, work, written) = (tx.clone(), &next, &work, &written);
-                s.spawn(move || loop {
-                    let i = next.fetch_add(1, Ordering::Relaxed);
-                    if i >= n {
-                        break;
-                    }
-                    let mut w = written.0.lock().unwrap();
-                    while i > *w + cores * 2 {
-                        w = written.1.wait(w).unwrap();
-                    }
-                    drop(w);
-                    if tx.send((i, work(i))).is_err() {
-                        break;
+                let (tx, next, work, written, broken) = (tx.clone(), &next, &work, &written, &broken);
+                s.spawn(move || {
+                    let _fall = Fall(broken, written);
+                    loop {
+                        let i = next.fetch_add(1, Ordering::Relaxed);
+                        if i >= n {
+                            break;
+                        }
+                        let mut w = written.0.lock().unwrap();
+                        while i > *w + cores * 2 && !broken.load(Ordering::Relaxed) {
+                            w = written.1.wait(w).unwrap();
+                        }
+                        drop(w);
+                        if broken.load(Ordering::Relaxed) || tx.send((i, work(i))).is_err() {
+                            break;
+                        }
                     }
                 });
             }
+            let _fall = Fall(&broken, &written);
             drop(tx);
             let (mut wait, mut at) = (BTreeMap::new(), 0);
             for (i, a) in rx {

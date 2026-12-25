@@ -1,6 +1,6 @@
 [package]
 name = "dedraw"
-version = "0.3.1"
+version = "0.3.2"
 edition = "2021"
 description = "Paints animated pictures: real light on drawn shapes, bristle brushes, ink lines. No dependencies, video goes to ffmpeg."
 license = "MIT"
@@ -14,6 +14,7 @@ incremental = true
 [lints.clippy]
 needless_range_loop = "allow"
 too_many_arguments = "allow"
+type_complexity = "allow"
 # what these two ask for exists only in newer versions of Rust than many people have
 chunks_exact_to_as_chunks = "allow"
 manual_is_multiple_of = "allow"
