@@ -219,7 +219,7 @@ impl Hand {
     }
     fn edges(&self, a: &mut Art, m: &Mat, w: f32, bone: &Shape, i: usize) {
         for s in sides(bone, self.thick(i)).iter().filter(|_| !self.folded(i)) {
-            a.pen(&s.part(0.3, 0.97), w * 0.75, mixc(m.deep, a.ink, 0.5));
+            a.pen(&s.part(0.3, 0.97), w * 0.75, mixc(m.deep, a.side(m), 0.5));
         }
     }
     pub(crate) fn flesh(&self, a: &mut Art, m: &Mat, w: f32, back: bool) {
@@ -238,7 +238,7 @@ impl Hand {
                 let end = tube(&way, |u| t * (1.04 - 0.1 * u));
                 a.form(&[&end, &b.knob[i]], &m.seed(i as i32), None);
                 let rim = Shape { pts: end.pts.clone(), closed: false };
-                let c = mixc(m.deep, a.ink, 0.5);
+                let c = mixc(m.deep, a.side(&m), 0.5);
                 a.clip(&board(-50.0, -200.0, 50.0 + k[0], 400.0, 0.0, 1), |a| a.pen(&rim.part(0.12, 0.88), w * 0.75, c));
             }
             // pads, or the lines of the palm, as far as the fingers leave them free
@@ -288,7 +288,7 @@ impl Hand {
             }
             let y = (e[1] + f[1]) / 2.0;
             let x = (e[0] + f[0]) / 2.0;
-            a.pen(&line(&[p(x + 9.0, y), p(x - 16.0, y - 1.0), p(x - 44.0, y - 1.0)]), w * 0.75, mixc(m.deep, a.ink, 0.5));
+            a.pen(&line(&[p(x + 9.0, y), p(x - 16.0, y - 1.0), p(x - 44.0, y - 1.0)]), w * 0.75, mixc(m.deep, a.side(m), 0.5));
         }
     }
     /// The thumb grows out of the palm that lies below it.

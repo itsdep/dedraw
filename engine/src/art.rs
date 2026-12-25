@@ -1139,6 +1139,11 @@ impl Art {
         };
         self.nib(l, if st.shade == Shade::Clay { width * 1.5 + 1.0 } else { width }, c);
     }
+    /// The colour of the lines inside a figure, on the sides of a limb and between fingers: ink, and in a look that has no lines only the depth of
+    /// the thing's own colour.
+    pub(crate) fn side(&self, m: &Mat) -> C {
+        if self.style.line > 0.0 { self.ink } else { mixc(m.deep, m.dark, 0.7) }
+    }
     /// The line around a thing. The look decides its width and colour, or leaves it out.
     #[track_caller]
     fn outline(&mut self, l: &Shape, width: f32, own: C) {

@@ -97,7 +97,7 @@ impl Body<'_> {
         let lines = a.lines;
         let (at, palm) = self.who.palm_seen(a, self.bones, i);
         a.lines = 904_000 + i as i32 * 500;
-        a.with(at, |a| self.who.grip(self.pose, i).grown(a, &self.who.skin, self.who.line * 0.8 / at.scale(), !palm));
+        a.with(at, |a| self.who.grip(self.pose, i).grown(a, self.who.gloves.as_ref().unwrap_or(&self.who.skin), self.who.line * 0.8 / at.scale(), !palm));
         a.lines = lines;
     }
     /// The whole arm `i` of the engine, sleeve and hand, on a trunk of your own: it grows out of `trunk`, which you have painted with the same `m`,
@@ -108,51 +108,24 @@ impl Body<'_> {
         on[i] = true;
         self.hands.set(on);
         let lines = a.lines;
-        let arm = self.who.arm(self.bones, i).decided(a, i);
+        let who = self.who.plain_shoulders();
+        let arm = who.arm(self.bones, i).decided(a, i);
         if let Some(trunk) = trunk {
-            // a trunk need not reach the shoulder: beside it the arm has its line from the beginning, on it its shadow
-            a.lines = 901_800 + i as i32 * 60;
-            let w = self.who.line;
-            a.outside(trunk, |a| a.contour(&arm.upper.shape, m, w * 1.9));
-            a.clip(trunk, |a| arm.rest.iter().chain(arm.flesh.iter().flatten().skip(1)).for_each(|q| a.soft(&q.shape.mv(3.0, 9.0), m.deep, 0.5, 7.0)));
+            who.beside(a, trunk, &arm, i, m);
         }
-        self.who.paint_arm(a, self.pose, self.bones, i, &arm, m, &self.who.hide(), trunk.map_or(Grown::Free, Grown::Over));
+        who.paint_arm(a, self.pose, self.bones, i, &arm, m, &self.who.hide(), trunk.map_or(Grown::Free, |t| Grown::Own(t, Aff::id())));
         a.lines = lines;
     }
     /// `who.pattern` on a coat, a body, a wing that you have painted with `m`: the same cloth as on its sleeves.
     pub fn pattern(&self, a: &mut Art, s: &Shape, m: &Mat) {
-        let Some(f) = self.who.pattern else { return };
-        let [x0, y0, x1, y1] = s.bounds();
-        let (long, wide) = ((y1 - y0).max(1.0), (x1 - x0).max(1.0));
-        // from edge to edge, as broad as it is at that height
-        let rows: Vec<[f32; 2]> = (0..=24)
-            .map(|i| {
-                let y = lerp(y0, y1, (i as f32 + 0.2) / 24.4);
-                let (mut lo, mut hi) = (x1, x0);
-                for (k, q) in s.pts.iter().enumerate() {
-                    let e = s.pts[(k + 1) % s.pts.len()];
-                    if (q[1] > y) != (e[1] > y) {
-                        let x = lerp(q[0], e[0], (y - q[1]) / (e[1] - q[1]));
-                        (lo, hi) = (lo.min(x), hi.max(x));
-                    }
-                }
-                if lo < hi { [(lo + hi) / 2.0, (hi - lo) / 2.0] } else { [(x0 + x1) / 2.0, 0.0] }
-            })
-            .collect();
-        let place = |u: f32, x: f32| {
-            let k = u.clamp(0.0, 1.0) * 24.0;
-            let (e, g) = (rows[k as usize], rows[(k as usize + 1).min(24)]);
-            let q = mix2(p(e[0], e[1]), p(g[0], g[1]), k.fract());
-            p(q[0] + q[1] * x, y0 + u * long)
-        };
-        self.who.printed(a, f, s, m, Cloth::new(Part::Trunk, self.turn, [long, wide, 14.0], &place));
+        self.who.print_on(a, s, m, self.turn);
     }
     /// One more hand, for a third and a fourth arm, painted after its arm: `angle` is where it points (0 to the right, PI/2 down), `side` 1 or -1 which
     /// way the thumb lies.
     pub fn hand_at(&self, a: &mut Art, grip: &Hand, at: P, angle: f32, side: f32) {
         let g = if self.who.mitts { grip.as_paw(false) } else { *grip };
         let w = self.who.line * 0.8 / HAND;
-        a.with(Aff::at(at, angle, HAND, HAND * side), |a| g.grown(a, &self.who.skin, w, true));
+        a.with(Aff::at(at, angle, HAND, HAND * side), |a| g.grown(a, self.who.gloves.as_ref().unwrap_or(&self.who.skin), w, true));
     }
     /// The place where things given to `draw_between` are painted now. What you do not call comes at the end, in the order body, table, neck, head,
     /// held. Call `Gap::Body` before the arms and `Gap::Table` before the lower arms if this being wears an apron or sits at a table.

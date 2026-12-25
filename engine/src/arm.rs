@@ -1,5 +1,6 @@
 //! Arms: two bones in space with cloth or flesh around them. They keep their shape from every side, also when they point at us.
 use super::*;
+use crate::grey;
 
 /// How an arm is painted: with an outline all around, out of the body without a seam, or so that it covers hair and scarf as well.
 #[derive(Clone, Copy)]
@@ -7,6 +8,8 @@ pub(super) enum Grown<'a> {
     Free,
     On(&'a Shape),
     Over(&'a Shape),
+    /// over a trunk that somebody else has painted, and from the figure to the measures in which it was painted
+    Own(&'a Shape, Aff),
 }
 /// What of a hand is painted.
 #[derive(Clone, Copy, PartialEq)]
@@ -70,11 +73,10 @@ impl Piece {
         p(q[0] - d[1] * r, q[1] + d[0] * r)
     }
     /// The ink line along an edge. One that is hardly longer than wide would be a blot.
-    fn edge(&self, a: &mut Art, x: f32, from: f32, to: f32, width: f32) {
+    fn edge(&self, a: &mut Art, m: &Mat, x: f32, from: f32, to: f32, width: f32) {
         if self.long() * (to - from) > width * 2.6 {
             let l = line(&[self.across(from, x), self.across(lerp(from, to, 0.35), x), self.across(lerp(from, to, 0.7), x), self.across(to, x)]);
-            let ink = a.ink;
-            a.pen(&l, width, ink);
+            a.pen(&l, width, a.side(m));
         }
     }
     fn long(&self) -> f32 {
@@ -135,6 +137,16 @@ impl Arm {
     pub(super) fn yoke(&self) -> Shape {
         limb(&self.upper.line.part(0.0, 0.36), |_| self.upper.r[0] * 2.5, 1.0, 0.0)
     }
+    /// Where a sleeve is set in: its seam over the shoulder, a soft bow from the top to the armpit, and everything outside of it.
+    fn set_in(&self) -> (Vec<P>, Shape) {
+        let (q, r) = (&self.upper, self.upper.wide(0.0) * 1.12);
+        let (c, d) = (q.line.at(0.0), q.dir());
+        let at = |x: f32, out: f32| p(c[0] + d[0] * out - d[1] * x * r, c[1] + d[1] * out + d[0] * x * r);
+        let seam: Vec<P> = (-3..=3).map(|i| i as f32 / 3.0).map(|x| at(x, r * (0.34 * x * x - 0.22))).collect();
+        let mut all = line(&seam).pts;
+        all.extend([at(3.0, 0.12 * r), at(3.0, 500.0), at(-3.0, 500.0), at(-3.0, 0.12 * r)]);
+        (seam, Shape { pts: all, closed: true })
+    }
     fn sleeve(&self) -> Vec<&Shape> {
         std::iter::once(&self.upper).chain(&self.rest).map(|q| &q.shape).collect()
     }
@@ -182,6 +194,9 @@ impl Person {
         });
         let k = k * (1.0 + 0.32 * g);
         let rest = match self.wear {
+            // it ends inside the cuff of the glove
+            Wear::Robe if self.gloves.is_some() => vec![Piece::new(e, along(0.72), |u| k * lerp(31.5, 50.0, u.powf(1.3)))],
+            _ if self.gloves.is_some() => vec![Piece::new(e, along(0.73), |u| k * (31.5 + 1.0 * u + 2.0 * hump(u, 0.6, 0.3)))],
             Wear::Sweater | Wear::Hoodie => {
                 // full above the knitted end
                 let low = Piece::new(e, along(0.76), |u| k * (31.5 + 1.5 * u + 3.8 * hump(u, 0.72, 0.3)));
@@ -233,8 +248,40 @@ impl Person {
         let at = Aff::at(h, d[1].atan2(d[0]), size * lerp(0.62, 1.0, (l / 60.0).min(1.0)), side * size * lerp(0.66, 1.0, up.abs()));
         (at, palm)
     }
+    /// The glove for a hand of this skin: the far one is as much darker as the skin is.
+    fn glove(&self, skin: &Mat) -> Option<Mat> {
+        let m = self.gloves?;
+        let k = (grey(skin.base) / grey(self.skin.base).max(0.02)).min(1.0);
+        Some(if k > 0.98 { m } else { Mat { base: m.base.map(|v| v * k), light: m.light.map(|v| v * k), dark: m.dark.map(|v| v * k), ..m } })
+    }
+    /// Its cuff, over the end of the sleeve.
+    fn cuff(&self, a: &mut Art, b: &Bones, i: usize, skin: &Mat) {
+        let Some(m) = self.glove(skin) else { return };
+        let (e, h) = (flat2(b.elbow[i]), flat2(b.wrist[i]));
+        let to_us = b.wrist[i][2] - b.elbow[i][2];
+        let l = dist(e, h);
+        if l < 34.0 {
+            return; // it points at us: the hand covers the cuff
+        }
+        let k = near(b.wrist[i][2]) * (1.0 + 0.25 * self.muscle) * lerp(1.0, self.build.sqrt(), 0.6);
+        let long = 46.0 * (l / (l * l + to_us * to_us).sqrt()).max(0.3);
+        let an = (h[1] - e[1]).atan2(h[0] - e[0]);
+        let w = self.line;
+        a.lines = 906_000 + i as i32 * 500;
+        a.with(Aff::at(h, an, 1.0, k), |a| {
+            let s = blob(&[p(9.0, -17.0), p(9.0, -17.0), p(13.0, 0.0), p(9.0, 17.0), p(9.0, 17.0), p(-long, 39.0), p(-long, 39.0), p(-long - 7.0, 0.0), p(-long, -39.0), p(-long, -39.0)]);
+            a.obj(&s, &m.round(17.0), w);
+            // the hem, and where it is sewn to the hand
+            a.clip(&s, |a| {
+                a.pen(&line(&[p(13.0 - long, -40.0), p(6.0 - long, 0.0), p(13.0 - long, 40.0)]), w * 0.8, mixc(m.deep, a.side(&m), 0.4));
+                a.pen(&line(&[p(-2.0, -22.0), p(3.0, 0.0), p(-2.0, 22.0)]), w * 0.7, mixc(m.deep, a.side(&m), 0.4));
+            });
+        });
+    }
     pub(super) fn palm(&self, a: &mut Art, pose: &Pose, b: &Bones, i: usize, skin: &Mat, what: Seen) {
         let (at, palm) = self.palm_seen(a, b, i);
+        let glove = self.glove(skin);
+        let skin = glove.as_ref().unwrap_or(skin);
         let (w, g) = (self.line * 0.8 / at.scale(), &self.grip(pose, i));
         a.lines = 904_000 + i as i32 * 500 + if what == Seen::Flesh { 100 } else { 0 };
         a.with(at, |a| match what {
@@ -246,6 +293,10 @@ impl Person {
     }
 
     pub(super) fn paint_arm(&self, a: &mut Art, pose: &Pose, b: &Bones, i: usize, v: &Arm, top: &Mat, skin: &Mat, grown: Grown) {
+        self.sleeve_and_hand(a, pose, b, i, v, top, skin, grown);
+        self.cuff(a, b, i, skin);
+    }
+    fn sleeve_and_hand(&self, a: &mut Art, pose: &Pose, b: &Bones, i: usize, v: &Arm, top: &Mat, skin: &Mat, grown: Grown) {
         if let (Some(f), Wear::Tank) = (&v.flesh, self.wear) {
             return self.bare_arm(a, pose, b, i, v, f, skin, grown);
         }
@@ -262,10 +313,10 @@ impl Person {
         }
         a.lines = 902_000 + i as i32 * 500;
         let m = top.round(30.0).seed(i as i32 + 3);
-        if matches!(grown, Grown::Over(_)) && a.style.line > 0.0 {
+        if matches!(grown, Grown::Over(_) | Grown::Own(..)) && a.style.line > 0.0 {
             // on a broad trunk one sees where the thick line begins: it has to swell
             for x in [-1.0, 1.0] {
-                v.upper.edge(a, x, 0.3, 1.0, w * 1.9);
+                v.upper.edge(a, &m, x, 0.3, 1.0, w * 1.9);
             }
         } else {
             a.contour(&if whole { v.upper.shape.clone() } else { v.upper.from(0.8) }, &m, w * 1.9);
@@ -316,14 +367,14 @@ impl Person {
         let upper_edge = |a: &mut Art| {
             for x in [v.inner, -v.inner] {
                 let to = if x == v.inner { 1.0 - short(&v.upper, v.upper.r[8]) * 0.9 } else { 1.0 };
-                v.upper.edge(a, x, 0.34, to, w * 0.95);
+                v.upper.edge(a, &m, x, 0.34, to, w * 0.95);
             }
         };
         let lower_edge = |a: &mut Art| {
             for x in [v.inner, -v.inner] {
                 // it lies over the upper arm, so its line goes on for a while, but not around the elbow
                 let from = if x == v.inner { (short(low, low.r[0]) * 0.75).min(0.8) } else { 0.12 };
-                low.edge(a, x, from, 1.0, w * 0.95);
+                low.edge(a, &m, x, from, 1.0, w * 0.95);
             }
         };
         if v.front {
@@ -350,7 +401,10 @@ impl Person {
             upper_edge(a);
         }
         self.folds(a, v, top);
-        if open {
+        if open && self.gloves.is_some() {
+            // the cuff of the glove shuts the sleeve
+            self.palm(a, pose, b, i, skin, Seen::All);
+        } else if open {
             // we look into the sleeve, and the lower arm comes out of it, dark at first, and grows into the hand
             self.opening(a, last, top);
             let (own, bare) = (skin.round(17.0).seed(i as i32), &v.bare.shape);
@@ -391,13 +445,16 @@ impl Person {
 
     /// The root of the palm belongs to the wrist: the relief of the one goes over into that of the other.
     fn grow_palm(&self, a: &mut Art, wrist: &Shape, palm: &Shape, at: Aff, own: &Mat) {
+        if self.gloves.is_some() {
+            return;
+        }
         let way = Some((at.go(p(50.0, 0.0)), at.go(p(4.0, 0.0))));
         a.clip(&board(-60.0, -80.0, 112.0, 160.0, 0.0, 1).aff(at), |a| a.clip(palm, |a| a.form(&[wrist, palm], own, way)));
     }
     /// The body under an arm that grows out of it, and how much of it the arm covers with its own cloth.
     fn under<'a>(&self, v: &Arm, grown: Grown<'a>) -> Option<(&'a Shape, f32)> {
         match grown {
-            Grown::Over(trunk) => Some((trunk, 1.0)),
+            Grown::Over(trunk) | Grown::Own(trunk, _) => Some((trunk, 1.0)),
             // short in the picture, it has no room to grow out of the body softly
             // nor may the cloth beside a naked shoulder shine through it
             Grown::On(trunk) => Some((trunk, if self.wear == Wear::Tank { 1.0 } else { smooth(0.2, 0.4, v.upper.to_us.abs()) })),
@@ -408,23 +465,26 @@ impl Person {
     fn shoulder_print(&self, a: &mut Art, v: &Arm, top: &Mat, grown: Grown) {
         let (Some(f), Some((_, k))) = (self.pattern, self.under(v, grown)) else { return };
         let q = &v.upper;
-        let (long, r) = (q.long().max(1.0), q.wide(0.0));
+        let long = q.long().max(1.0);
         let place = |u: f32, x: f32| on_limb(&q.line, long, u, q.wide(u.clamp(0.0, 1.0)) * x);
-        let (c, d) = (q.line.at(0.0), q.dir());
-        let seam: Vec<P> = (-4..=4)
-            .map(|i| {
-                let (sin, cos) = (i as f32 / 4.0 * PI / 2.0).sin_cos();
-                p(c[0] - d[0] * cos * r - d[1] * sin * r, c[1] - d[1] * cos * r + d[0] * sin * r)
-            })
-            .collect();
+        let (seam, sleeve) = v.set_in();
         a.fade(k, |a| {
-            self.printed(a, f, &q.shape, top, Cloth::new(Part::Sleeve, 0.0, [long, 2.0 * q.r[4], 0.0], &place));
+            a.clip(&sleeve, |a| self.printed(a, f, &q.shape, top, Cloth::new(Part::Sleeve, 0.0, [long, 2.0 * q.r[4], 0.0], &place)));
             a.clip(&q.shape, |a| a.pen(&line(&seam), self.line * 0.9, top.deep));
         });
     }
     fn under_arm(&self, a: &mut Art, v: &Arm, top: &Mat, grown: Grown) {
         let Some((trunk, k)) = self.under(v, grown) else { return };
-        a.fade(k, |a| a.clip(&v.upper.shape, |a| a.form(&[trunk, &v.upper.shape], &top.round(46.0), None)));
+        // the same strokes and stains as on the trunk itself, or one sees a patch
+        let (own, round) = if let Grown::Own(_, m) = grown { (m, top.round) } else { (Aff::id(), 46.0) };
+        let (trunk, upper) = (&trunk.aff(own), &v.upper.shape.aff(own));
+        let paint = |a: &mut Art| a.fade(k, |a| a.with(own.inv(), |a| a.clip(upper, |a| a.form(&[trunk, upper], &top.round(round), None))));
+        if self.pattern.is_some() {
+            // inside of the seam the trunk keeps its own cloth
+            a.clip(&v.set_in().1, paint);
+        } else {
+            paint(a);
+        }
     }
 
     /// The end of a sleeve that points at us: a rim as thick as the cloth, and the dark inside.
@@ -474,9 +534,10 @@ impl Person {
                     a.pen(&line(&[c.across(0.24, x), c.across(0.55, x), c.across(0.88, x)]), w * 0.42 * seen.max(0.2), top.dark);
                 }
                 for x in [-1.0, 1.0] {
-                    c.edge(a, x, 0.08, 1.0, w * 0.8);
+                    c.edge(a, top, x, 0.08, 1.0, w * 0.8);
                 }
             }
+            None if self.gloves.is_some() => {}
             None => a.pen(&line(&[low.across(0.76, -1.0), low.across(0.79, 0.0), low.across(0.76, 1.0)]), w * 0.6 * seen.max(0.2), top.deep),
         }
     }
@@ -502,7 +563,7 @@ impl Person {
             a.lines = start + 60;
             for x in [v.inner, -v.inner] {
                 let to = if x == v.inner { 1.0 - shut(up, up.r[8]) * 0.9 } else { 1.0 };
-                up.edge(a, x, 0.3, to, w * 0.95);
+                up.edge(a, &own, x, 0.3, to, w * 0.95);
             }
             // where the shoulder ends, and the hill of the biceps
             let deep = mixc(skin.dark, skin.deep, 0.5);
@@ -529,8 +590,8 @@ impl Person {
         };
         let lower_edge = |a: &mut Art| {
             a.lines = start + 340;
-            low.edge(a, v.inner, (shut(low, low.r[0]) * 0.8).clamp(0.06, 0.8), 0.96, w * 0.8);
-            low.edge(a, -v.inner, 0.12, 0.96, w * 0.8);
+            low.edge(a, &own, v.inner, (shut(low, low.r[0]) * 0.8).clamp(0.06, 0.8), 0.96, w * 0.8);
+            low.edge(a, &own, -v.inner, 0.12, 0.96, w * 0.8);
         };
         if v.front {
             upper(a);
@@ -582,8 +643,8 @@ impl Person {
         let gap = (v.bend * 0.5).tan().min(1.3) * low.r[0] / low.long().max(1.0);
         let edges = |a: &mut Art| {
             // the edge of the lower arm, also where it lies over the upper one
-            low.edge(a, v.inner, (gap * 0.85).clamp(0.06, 0.8), 0.96, w * 0.8);
-            low.edge(a, -v.inner, 0.14, 0.96, w * 0.8);
+            low.edge(a, &own, v.inner, (gap * 0.85).clamp(0.06, 0.8), 0.96, w * 0.8);
+            low.edge(a, &own, -v.inner, 0.14, 0.96, w * 0.8);
         };
         if !v.front {
             ink(a);
@@ -617,7 +678,7 @@ impl Person {
             }
         }
         for x in [-1.0, 1.0] {
-            v.upper.edge(a, x, 0.4, 1.0, w * 0.95);
+            v.upper.edge(a, &m, x, 0.4, 1.0, w * 0.95);
         }
         let bow = |x: f32| v.upper.across(0.86 + v.upper.to_us * 0.12 * (1.0 - x * x), x);
         a.clip(&v.upper.shape, |a| a.pen(&line(&[-1.0, -0.5, 0.0, 0.5, 1.0].map(bow)), w * 0.5, top.deep));

@@ -14,6 +14,8 @@ mod four;
 mod kind;
 #[path = "own.rs"]
 mod own;
+#[path = "reach.rs"]
+mod reach;
 #[path = "worn.rs"]
 mod worn;
 use arm::{Arm, Grown, Seen};
@@ -25,6 +27,7 @@ pub use dress::{Hat, Low};
 pub use four::Paws;
 pub use kind::{Beast, Coat, Ears, Gaze, Kind, Robot, Tail, Thing};
 pub use own::{bend, bones, rope, step, Body, Own};
+pub use reach::Reach;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Hair {
@@ -130,6 +133,8 @@ pub struct Person {
     pub pattern: Option<Pattern>,
     /// the same on trousers, shorts or a skirt
     pub print: Option<Pattern>,
+    /// gloves with a cuff over the end of the sleeve: copper ones, white ones, boxing red
+    pub gloves: Option<Mat>,
 }
 
 /// Angles in radians, 0 hangs straight down. `arms` and `legs`: first the right one of the person, then the left.
@@ -858,6 +863,7 @@ impl Person {
             headset: None,
             pattern: None,
             print: None,
+            gloves: None,
         }
     }
 
@@ -880,7 +886,7 @@ impl Person {
     /// The arm that brings the palm, `palm` past the wrist, to `w`, a point of the picture as seen from the shoulder: straight from the measures of its bones, without
     /// a choice between two ways, so that it never jumps. The hand comes in front of the body the further it goes from where it was; the elbow
     /// points out and down, or where it points in `start`.
-    fn reaches(&self, q: &Pose, i: usize, w: P, start: &[V3; 2], palm: f32) -> [f32; 6] {
+    fn reaches(&self, q: &Pose, i: usize, w: P, start: &[V3; 2], palm: f32, elbow: Option<f32>) -> [f32; 6] {
         let (sn, cs) = (q.yaw + q.twist).sin_cos();
         let s = if i == 0 { -1.0f32 } else { 1.0 };
         let (ahead, out): (V3, V3) = ([sn, 0.0, cs], [s * cs, 0.0, -s * sn]);
@@ -908,7 +914,10 @@ impl Person {
         let (d, along) = (dot(to, to).sqrt(), unit(to));
         let c = ((l1 * l1 + d * d - l2 * l2) / (2.0 * l1 * d)).clamp(-1.0, 1.0);
         let own = add(first, unit(rest), -dot(first, unit(rest)));
-        let pole: V3 = std::array::from_fn(|z| out[z] + [0.0, 0.7, 0.0][z] + own[z] * 1.5 / l1);
+        let pole: V3 = std::array::from_fn(|z| match elbow {
+            None => out[z] + [0.0, 0.7, 0.0][z] + own[z] * 1.5 / l1,
+            Some(high) => out[z] * lerp(0.3, 1.3, high) + [0.0, lerp(1.0, 0.0, high), 0.0][z] - ahead[z] * 0.15,
+        });
         let side = unit(add(pole, along, -dot(pole, along)));
         let elbow: V3 = std::array::from_fn(|z| l1 * (along[z] * c + side[z] * (1.0 - c * c).sqrt()));
         let angles = |v: V3| (dot(v, ahead).atan2(v[1]), dot(v, out).clamp(-1.0, 1.0).asin());
@@ -921,6 +930,10 @@ impl Person {
     /// Bring a hand to a point of the scene: the arm finds its own way, starting from how it is in `pose`. It keeps to one way of
     /// reaching, so a pose and a point that move smoothly give an arm that moves smoothly. What is too far away it points at.
     pub fn touch(&self, pose: &mut Pose, i: usize, to: P) {
+        self.touch_with(pose, i, to, None)
+    }
+    /// `elbow`: 0 low at the ribs, 1 out to the side; `None` finds it from how the arm is in `pose`.
+    pub(super) fn touch_with(&self, pose: &mut Pose, i: usize, to: P, elbow: Option<f32>) {
         let stands = self.stands(pose);
         let (mut b, tip) = (stands.bones(self), self.grip(pose, i).tip);
         let from = b.shoulder[i];
@@ -932,7 +945,7 @@ impl Person {
         let palm = tip[0] * 0.48;
         let start = [start[0], add(start[1], add(b.tip[i], b.wrist[i], -1.0), palm / 60.0)];
         let mut miss = |g: P| {
-            let arm = self.reaches(&stands, i, g, &start, palm);
+            let arm = self.reaches(&stands, i, g, &start, palm, elbow);
             [b.elbow[i], b.wrist[i], b.tip[i], b.thumb[i]] = stands.arm_bones(self, i, arm, from);
             let h = self.touches(&b, i, tip);
             // a hand that points at us or away from us turns about at a touch: there one does not ask where it lies
@@ -954,6 +967,9 @@ impl Person {
     /// stands), `thick` how thick it is in the scene. The fingers go across it, the grip follows from the thickness. What it holds is painted
     /// in `Gap::Held`; when it turns, `along` turns and the hand goes with it.
     pub fn grab(&self, pose: &mut Pose, i: usize, at: P, along: f32, thick: f32) {
+        self.grab_with(pose, i, at, along, thick, None)
+    }
+    pub(super) fn grab_with(&self, pose: &mut Pose, i: usize, at: P, along: f32, thick: f32, elbow: Option<f32>) {
         let t = thick / pose.size;
         pose.grip[i] = if t < 9.0 { PINCH } else if t < 50.0 { FIST } else { HOLD };
         // the hand points away from the shoulder, across the handle; when the arm goes along the handle, neither side is better
@@ -973,7 +989,7 @@ impl Person {
             let bend = k as f32 * 0.21;
             let mut q = *pose;
             q.arms[i][4] = bend;
-            self.touch(&mut q, i, at);
+            self.touch_with(&mut q, i, at, elbow);
             let b = self.stands(&q).bones(self);
             let d = p(b.tip[i][0] - b.wrist[i][0], b.tip[i][1] - b.wrist[i][1]);
             let good = (d[0] * n[0] + d[1] * n[1]) / 60.0;
@@ -984,7 +1000,7 @@ impl Person {
             all += w;
         }
         pose.arms[i][4] = sum / all;
-        self.touch(pose, i, at);
+        self.touch_with(pose, i, at, elbow);
     }
     /// The middle of the head in the scene.
     pub fn face_at(&self, pose: &Pose) -> P {
@@ -1383,7 +1399,7 @@ impl Person {
             let way = line(&[foot, mix2(flat(b.neck), top, 0.45), top]);
             a.form(&[&limb(&way, wide, 0.0, 0.4)], &self.skin.round(20.0), Some((top, mix2(top, flat(b.neck), 0.35))));
             for e in sides(&way, wide) {
-                a.pen(&e.part(0.0, 0.62), w * 0.9, a.ink);
+                a.pen(&e.part(0.0, 0.62), w * 0.9, a.side(&self.skin));
             }
         } else {
             let way = line(&[foot, mix2(flat(b.neck), flat(b.head), 0.3), mix2(flat(b.neck), flat(b.head), 0.8)]);
@@ -1849,7 +1865,7 @@ impl Person {
                 let (long, wide) = (dist(at(0.0, 0.0), at(1.0, 0.0)), dist(at(0.4, -1.0), at(0.4, 1.0)));
                 self.printed(a, f, &cloth, &self.top, Cloth::new(Part::Trunk, sy, [long, wide, 14.0], &place));
             }
-            a.pen(&rim, w * 0.9, a.ink);
+            a.pen(&rim, w * 0.9, a.side(&self.top));
             if self.muscle > 0.2 {
                 a.clip(&cloth, |a| self.chest(a, trunk, at, sy, mixc(self.top.dark, self.top.deep, 0.3)));
             }
@@ -2031,10 +2047,10 @@ impl Person {
                     // the inside of a sharp bend is a corner, not a loop
                     let inside = dist(e.at(0.52), mix2(c.at(0.0), c.at(1.0), 0.5)) < dist(c.at(0.52), mix2(c.at(0.0), c.at(1.0), 0.5));
                     if sharp && inside {
-                        a.pen(&e.part(0.17, 0.40), w * 0.95, a.ink);
-                        a.pen(&e.part(0.64, 1.0), w * 0.95, a.ink);
+                        a.pen(&e.part(0.17, 0.40), w * 0.95, a.side(m));
+                        a.pen(&e.part(0.64, 1.0), w * 0.95, a.side(m));
                     } else {
-                        a.pen(&e.part(if short { 0.4 } else { 0.17 }, 1.0), w * 0.95, a.ink);
+                        a.pen(&e.part(if short { 0.4 } else { 0.17 }, 1.0), w * 0.95, a.side(m));
                     }
                 }
             } else {

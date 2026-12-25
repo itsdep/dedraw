@@ -53,6 +53,7 @@ fn anna() -> Person {
 | `pattern`, `print` | what is printed or knitted on the top with its sleeves, a dress, a robe; and on trousers, shorts, a skirt. `pattern: Some(\|a, c\| c.stripes(a, 44.0, 20.0, hex("#28407c")))`, also `c.lines` (down), `c.check(a, 60.0, colour)`, `c.dots(a, 60.0, 11.0, colour)`, or your own: `c.spread(a, 90.0, \|a, at, k, i\| ...)` puts what you draw all over it, `k` how broad it looks there; `c.at(u, v)`, `c.front(u, x)` one place, `c.part` which piece it is. Light and folds stay. A coat of book pages, a shirt with ducks, a football shirt: this, not flat pieces laid over the figure, which end at the arms |
 | `headset` | `Some(mat)`: headphones with a microphone, over the hair, a cap or a woolly hat: a player, a pilot, a hotline. Animals wear it too |
 | `shades` | `Some(mat)`: sports glasses, one bent lens; an animal wears them on a strap round the head. What it mirrors you paint yourself in `Gap::Head`: `a.with(who.on_head(&q), \|a\| a.clip(&who.lens(&q), \|a\| ...))` |
+| `gloves` | `Some(Mat::new("#c87a40").gloss(0.4))`: gloves with a cuff over the end of the sleeve, copper, white, red. Without a cuff a coloured hand reads as a bare one |
 | `mitts` | `true`: hands like mittens, for living things and for people of paper or clay; fingers with lines look wrong there |
 | `eyes`, `lashes`, `brows` | size of the eyes: 1.1 a child, 1 a youth, 0.85 a grown-up; 1 a dark lid with lashes, 0 a plain one; 1.5 bushy brows |
 | `age`, `freckles`, `lips` | wrinkles: 0.4 a father, 1 a grandmother; `lips: Some(hex("#c8404c"))` |

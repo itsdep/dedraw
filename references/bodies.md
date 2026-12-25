@@ -102,6 +102,27 @@ Everything in `paint` is in the measures of the figure: the hips are (0, 0), y g
 | beak, jaw, lid of a box | two shapes, turned against each other by `pose.face.open` |
 | fur, flames, slime, cloud, ash | the edge from `b.t` and `noise`; the free ends from `trail`. What burns, melts or falls apart follows one number in `pose.own` |
 
+## A real arm on a figure without bones
+
+A bust at a window, a figure you paint shape by shape, a portrait: no `Person::own`, and still no tube for an arm. `arm_on` takes a shoulder and a place for the hand; elbow, sleeve, wrist and fingers follow from that, as long and as bent as an arm can be.
+
+```rust
+let coat = Mat::new("#7a4a30").round(40.0);
+let who = Person { wear: Wear::Coat, top: coat, gloves: Some(Mat::new("#c87a40").gloss(0.4)), ..Person::new() };
+a.obj(&trunk, &coat, 6.0);
+let (left, right, k) = (p(612.0, 420.0), p(788.0, 420.0), 0.86);     // shoulders: at the edge of the trunk, a little below the neck
+who.arm_on(a, Some(&trunk), &Reach::to(1, right, p(706.0, 330.0), k, POINT), |_| {});
+let lamp = p(480.0, 560.0);
+who.arm_on(a, Some(&trunk), &Reach::grab(0, left, lamp, k, PI / 2.0, 22.0), |a| lantern(a, lamp));
+```
+
+- Arm 0 is on the left in the picture, 1 on the right. `k` is the size: at 1 the arm is 300 long with an outline of 6, and the shoulders are about 200 apart. Measure your trunk: an arm hangs down to the middle of the thigh.
+- `Reach::to(arm, from, to, k, grip)` points, touches, waves, hangs (`REST`, to a place beside the hip). `Reach::grab(arm, from, to, k, along, thick)` closes round a thing: `along` its direction, 0 lies, PI/2 stands. What is held is painted in the last argument, and nowhere else: the engine puts it under the fingers or under the whole hand.
+- `None` instead of `Some(&trunk)`, before the trunk: the far arm. Fields to change with `Reach { yaw: 0.8, ..Reach::to(..) }`: `yaw` for a figure turned aside, `wrist`, `roll`, `elbow: Some(1.0)` for an elbow out to the side (0 is at the ribs; by itself it is low, and as high as the grip needs it).
+- A stick that swings through more than a quarter makes the hand take it from the other side, as in life. In a film cut there, or turn it less.
+- What comes back is `[shoulder, elbow, wrist, hand]`: for a bracelet, a snake, a shadow.
+- `who.print_on(a, &trunk, &coat, 0.0)` puts `who.pattern` on the trunk, the sleeves have it by themselves.
+
 ## So that it is as good as the ready ones
 
 - **Volume.** `.round` about half the width of the part, own `.shade` and `.lit`, a shadow of the head on the neck and of the arm on the trunk (`a.soft` in `a.clip`). Several shapes that are one body: `contour` for each, then one `form`.

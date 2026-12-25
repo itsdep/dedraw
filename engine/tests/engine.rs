@@ -1277,3 +1277,78 @@ fn a_sleeve_grows_on_a_body_of_your_own() {
         }
     }
 }
+
+/// `arm_on`: an arm for a body that has no bones. It is as long as an arm is, begins at the shoulder it was given, comes where it was sent, follows
+/// a place that moves without a jump, and there is no hole in it.
+#[test]
+fn an_arm_for_a_body_without_bones() {
+    let trunk = blob(&[p(230.0, 200.0), p(370.0, 200.0), p(430.0, 350.0), p(450.0, 600.0), p(150.0, 600.0), p(170.0, 350.0)]);
+    let m = Mat::new("#b8683a").round(40.0);
+    let blue = Mat::new("#3060e0");
+    let paint = |who: &Person, r: &Reach, held: bool| {
+        let mut a = Art::new(600, 640, 1.0);
+        a.style = look("cartoon");
+        a.ambient = [1.0; 3];
+        a.fill(&board(0.0, 0.0, 600.0, 640.0, 0.0, 1), |_| ([1.0; 3], 1.0));
+        a.obj(&trunk, &m, 6.0);
+        let k = who.arm_on(&mut a, Some(&trunk), r, |a| if held { a.obj(&card(r.to[0] - 50.0, r.to[1] - 60.0, 100.0, 120.0, 8.0), &Mat::new("#30b040"), 5.0) });
+        (a, k)
+    };
+    let who = Person { wear: Wear::Sweater, top: m, skin: blue, ..Person::new() };
+    for arm in 0..2 {
+        let side = if arm == 1 { 1.0 } else { -1.0 };
+        let from = p(300.0 + 88.0 * side, 254.0);
+        let mut last: Option<[P; 4]> = None;
+        for i in 0..=48 {
+            // round the shoulder: from beside the hip, outside, over the head
+            let an = -1.3 + 2.9 * i as f32 / 48.0;
+            let to = p(from[0] + side * 200.0 * an.cos(), from[1] - 200.0 * an.sin());
+            let (a, [s, e, h, tip]) = paint(&who, &Reach::to(arm, from, to, 0.86, OPEN), false);
+            assert!(dist(s, from) < 3.0, "arm {arm}: the shoulder is at {s:?} and not at {from:?}");
+            assert!(dist(tip, to) < 14.0, "arm {arm}, {i}: sent to {to:?}, came to {tip:?}");
+            assert!(dist(s, e) < 160.0 * 0.87 * 1.12 && dist(e, h) < 146.0 * 0.87 * 1.2, "arm {arm}, {i}: too long, {s:?} {e:?} {h:?}");
+            if let Some(q) = last {
+                let step = [s, e, h, tip].iter().zip(&q).map(|(x, y)| dist(*x, *y)).fold(0.0, f32::max);
+                assert!(step < 40.0, "arm {arm}, {i}: a jump of {step}");
+            }
+            last = Some([s, e, h, tip]);
+            if i % 6 == 0 {
+                for k in 0..=10 {
+                    let v = mix2(s, e, k as f32 / 10.0);
+                    let c = a.px[v[1] as usize * 600 + v[0] as usize];
+                    assert!(c[2] < 0.6 && c[0] < 0.95, "arm {arm}, {i}: the wall shines through at {v:?}: {c:?}");
+                }
+            }
+        }
+    }
+    // a stick that turns in the hand, half round in one second: the elbow goes from high to low on its way, but does not jump
+    let mut last: Option<[P; 4]> = None;
+    let dry = |r: &Reach| {
+        let mut a = Art::new(60, 64, 0.1);
+        who.arm_on(&mut a, Some(&trunk), r, |_| {})
+    };
+    for i in 0..=60 {
+        let k = dry(&Reach::grab(1, p(388.0, 254.0), p(485.0, 340.0), 0.86, std::f32::consts::PI * i as f32 / 60.0, 26.0));
+        if let Some(q) = last {
+            // once on the way the hand turns over, for no wrist bends that far
+            let step = [1, 2, 3].map(|j| dist(k[j], q[j]));
+            assert!(step[0] < 20.0 && step[1] < 40.0 && step[2] < 40.0, "the stick at {} degrees: a jump of {step:?}", i * 3);
+        }
+        last = Some(k);
+    }
+    // a card held against the body: the hand lies on it together with the lower arm, nothing is sawn off at the wrist
+    let who = Person { wear: Wear::Tee, ..who };
+    let (a, [_, e, h, _]) = paint(&who, &Reach::grab(1, p(388.0, 254.0), p(450.0, 380.0), 0.86, 1.57, 90.0), true);
+    for k in [0.6, 0.8, 1.0] {
+        let v = mix2(e, h, k);
+        let c = a.px[v[1] as usize * 600 + v[0] as usize];
+        assert!(c[2] > c[1] && c[2] > c[0], "the lower arm lies under the card at {v:?}: {c:?}");
+    }
+    // gloves: the hand has their colour, and a cuff covers the end of the sleeve
+    let who = Person { wear: Wear::Coat, gloves: Some(Mat::new("#30b040")), ..who };
+    let (a, [_, e, h, tip]) = paint(&who, &Reach::to(1, p(388.0, 254.0), p(540.0, 400.0), 0.86, OPEN), false);
+    for v in [tip, mix2(e, h, 0.85)] {
+        let c = a.px[v[1] as usize * 600 + v[0] as usize];
+        assert!(c[1] > c[0] && c[1] > c[2], "no glove at {v:?}: {c:?}");
+    }
+}

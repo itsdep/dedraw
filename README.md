@@ -4,6 +4,8 @@
 
 **Say one sentence, and Claude draws it: a picture or a cartoon with sound. Any story, any hero, any style.**
 
+**[See the films with sound on the site](https://itsdep.github.io/dedraw/)**
+
 Not generated: drawn, stroke by stroke, in code. No image, video or audio model is used. Claude writes a program, and it draws every frame and plays every note on your computer. There are no templates to fill in: the heroes and the place are made for your sentence.
 
 ## One sentence, four styles
